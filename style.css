@@ -160,7 +160,10 @@ fieldset { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
 legend { padding: 0; margin-bottom: 6px; color: var(--gold); }
 .opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .opts button { min-height: 38px; border: 0; background: var(--raise); padding: 2px 12px; display: inline-flex; align-items: center; gap: 7px; }
-.opts.wear button { flex-direction: column; padding: 6px 10px 8px; } .opts.wear img { width: 112px; height: 172px; object-fit: cover; object-position: top; display: block; }
+.opts.pics button { flex-direction: column; padding: 5px 8px 7px; font-size: 19px; } .opts.pics img { width: 72px; height: 72px; display: block; background: #0f0c19; }
+.kept { position: relative; } .kept .drop { position: absolute; right: 0; top: 0; min-height: 38px; width: 38px; padding: 0; justify-content: center; background: var(--ground); font-size: 26px; }
+.row.keep { margin-top: 10px; gap: 8px; flex-wrap: wrap; } .row.keep input { flex: 1 1 200px; min-width: 0; min-height: 46px; padding: 6px 12px; border: 3px solid var(--line); background: #0f0c19; color: var(--text); font: 400 20px/1.3 var(--read); }
+.opts.wear .kept > button:first-child { max-width: 150px; overflow-wrap: anywhere; } .opts.wear button:not(.drop) { flex-direction: column; padding: 6px 10px 8px; } .opts.wear img { width: 112px; height: 172px; object-fit: cover; object-position: top; display: block; }
 .opts button:hover { background: #342c4a; }
 .opts [aria-pressed=true] { background: var(--blood); color: #fff; }
 .opts button.sw, .opts input[type=color] { width: 38px; height: 38px; min-height: 0; padding: 0; border: 3px solid var(--ground); border-radius: 0; }
