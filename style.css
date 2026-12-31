@@ -281,3 +281,7 @@ legend { padding: 0; margin-bottom: 6px; color: var(--gold); }
 }
 
 .how { margin: 6px 0 14px; padding-left: 24px; } .how li { margin: 4px 0; } .how a { color: var(--gold); } .aino .btn { margin-top: 6px; }
+
+/* İç ses: kesik çizgili, soluk, italik */
+.think .bubble, .think.mine .bubble { background: rgba(30, 28, 52, .82); border: 3px dashed #7f78b4; font-style: italic; color: #d6d0f0; } .think .bubble > b small { font: 400 18px/1 var(--ui); font-style: normal; color: #a9a2d8; margin-left: 8px; }
+.voices [data-think][aria-pressed=true] { background: #5b5496; } .thinking .write textarea { border-style: dashed; border-color: #7f78b4; font-style: italic; }

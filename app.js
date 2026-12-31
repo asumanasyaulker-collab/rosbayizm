@@ -171,7 +171,7 @@
 
   /* ---------- Hikâye ---------- */
   function openStory(sid) {
-    view = { sid, limit: PAGE, chars: [], scenes: [], msgs: null, chapters: [], voice: pref.get("voice-" + sid), mood: "sakin", page: null, seenTyping: false, fx: {}, action: "", typN: {}, busy: {}, rolled: {}, liveId: {}, liveMood: {}, show: "" };
+    view = { sid, limit: PAGE, chars: [], scenes: [], msgs: null, chapters: [], voice: pref.get("voice-" + sid), mood: "sakin", page: null, seenTyping: false, fx: {}, action: "", typN: {}, busy: {}, rolled: {}, liveId: {}, liveMood: {}, show: "", think: false };
     app.innerHTML = `<p class="loading">Hikâye açılıyor…</p>`;
     const p = `stories/${sid}/`, mine = view;
     const w = (path, o, cb) => unsubs.push(store.watch(p + path, o, (r) => { if (view === mine) cb(r); }, (e) => toast(explain(e))));
@@ -210,7 +210,7 @@
     if (a && canDo(c.look, e.action)) { view.fx[c.id] = { start: 0, len: 6000, until: Infinity, action: e.action }; view.emote = `${c.name} ${a[1]}`; clearTimeout(view.emT); view.emT = setTimeout(() => { if (view === mine) { view.emote = ""; drawTyping(); } }, 6000); }
     if (view.tab === "sohbet") { drawTyping(); drawStage(); }
   }
-  function perform(m) { if (m.by !== user.uid) view.show = ""; delete view.liveMood[m.char]; if (view.fx[m.char] && view.fx[m.char].id === m.id) return; const t = Date.now(), len = Math.min(7000, 1300 + m.text.length * 45), a = ART.ACTIONS[m.action]; view.fx[m.char] = a ? { id: m.id, start: 0, len: a[2] ? Infinity : 4500, until: Infinity, action: m.action } : { id: m.id, start: t, until: t + len, action: "konus" }; }
+  function perform(m) { if (m.by !== user.uid) view.show = ""; delete view.liveMood[m.char]; if (view.fx[m.char] && view.fx[m.char].id === m.id) return; const t = Date.now(), len = Math.min(7000, 1300 + m.text.length * 45), a = ART.ACTIONS[m.action]; view.fx[m.char] = a ? { id: m.id, start: 0, len: a[2] ? Infinity : 4500, until: Infinity, action: m.action } : { id: m.id, start: t, until: t + len, action: !m.think ? "konus" : canDo((view.chars.find((x) => x.id === m.char) || {}).look || {}, "dusun") ? "dusun" : "" }; }
   function acting(c, last) { if (c.hp === 0) return ["biat", 1]; const f = view.fx[c.id]; if (f) { if (!f.start && !document.hidden) { f.start = Date.now(); f.until = f.start + f.len; } if (Date.now() < f.until) return [f.action, f.start]; return ["", 0]; } const a = last && ART.ACTIONS[last.action]; return a && a[2] ? [last.action, 1] : ["", 0]; }
   function title() { if (view.story) document.title = (view.unread ? `(${view.unread}) ` : "") + view.story.title; }
   document.addEventListener("visibilitychange", () => { if (!document.hidden && view.unread) { view.unread = 0; title(); } });
@@ -280,11 +280,11 @@
     form.onsubmit = (e) => {
       e.preventDefault(); const v = currentVoice(), act = v.id ? view.action : "", text = ta.value.trim() || (act ? `*${ART.ACTIONS[act][1]}*` : ""); if (!text) return;
       const base = { by: user.uid, byName: user.name, text };
-      const m = v === "narr" ? { ...base, kind: "narr" } : v === "ooc" ? { ...base, kind: "ooc" } : { ...base, kind: "ic", char: v.id, charName: v.name, mood: view.mood, ...(act ? { action: act } : {}) };
+      const m = v === "narr" ? { ...base, kind: "narr" } : v === "ooc" ? { ...base, kind: "ooc" } : { ...base, kind: "ic", char: v.id, charName: v.name, mood: view.mood, ...(act ? { action: act } : {}), ...(view.think && ta.value.trim() ? { think: true } : {}) };
       const hasKey = !!pref.get("key"), clear = () => { ta.value = ""; view.text = ""; grow(); };
       if (v === "narr" && hasKey && aiNarr()) { if (view.busy[NARR]) return toast("Anlatıcı zaten yazıyor."); clear(); view.stick = true; narrate({ forced: true, wish: text }).then((ok) => { const box = $(".write textarea"); if (!ok && box && !box.value) { box.value = text; box.oninput(); } }); return; }
-      if (act) { view.action = ""; voices(); }
-      const called = v === "ooc" ? [] : wanted(text).map((c) => c.id); if (v.id && !called.length && narrDue()) called.push(NARR);
+      if (act || m.think) { view.action = ""; view.think = false; voices(); }
+      const called = v === "ooc" || m.think ? [] : wanted(text).map((c) => c.id); if (v.id && !m.think && !called.length && narrDue()) called.push(NARR);
       if (called.length && !hasKey) m.ask = called;
       ta.value = ""; view.text = ""; grow(); view.stick = true; lastPing = 0; ta.focus();
       store.add(`stories/${view.sid}/messages`, m).then(() => called.length && hasKey && askNpcs(called, m)).catch((x) => { if (!ta.value) { ta.value = text; grow(); } toast("Mesaj gönderilemedi. " + explain(x)); });
@@ -305,9 +305,9 @@
   // çocuk karakter varsa yapay zekâya giden değişmez kural
   const canDo = (look, act) => !ART.isKid(look) || (look.build === "bebek" ? ["gul", "agla"].includes(act) : act !== "sigara");
   function kidRule() { const k = view.chars.filter((c) => ART.isKid(c.look)).map((c) => c.name); return k.length ? `\n- ÇOCUK KARAKTERLER: ${k.join(", ")}. Onlar çocuktur; yaşına uygun yaz. Bir çocukla ilgili romantik, cinsel ya da bedenini öne çıkaran hiçbir şey yazma, ima bile etme. Sohbette böyle bir şey geçiyorsa onu yok say.` : ""; }
-  function script() {
+  function script(inner) {
     const name = (m) => (view.chars.find((x) => x.id === m.char) || {}).name || m.charName;
-    return view.msgs.filter((m) => m.kind !== "ooc").slice(-40).map((m) => (m.kind === "scene" ? `[MEKÂN: ${m.text}]` : m.kind === "narr" ? `[ANLATICI] ${m.text}` : m.kind === "dice" ? `[ZAR] ${m.text}` : `${name(m)}: ${ART.ACTIONS[m.action] && !m.text.includes(ART.ACTIONS[m.action][1]) ? `*${ART.ACTIONS[m.action][1]}* ` : ""}${m.text}`));
+    return view.msgs.filter((m) => m.kind !== "ooc" && (inner || !m.think)).slice(-40).map((m) => (m.kind === "scene" ? `[MEKÂN: ${m.text}]` : m.kind === "narr" ? `[ANLATICI] ${m.text}` : m.kind === "dice" ? `[ZAR] ${m.text}` : `${name(m)}${m.think ? " [İÇ SES]" : ""}: ${ART.ACTIONS[m.action] && !m.text.includes(ART.ACTIONS[m.action][1]) ? `*${ART.ACTIONS[m.action][1]}* ` : ""}${m.text}`));
   }
   /* ---------- Yapay zekâ anlatıcı ---------- */
   const NARR = "narr", aiNarr = () => view.story.narrator !== "biz", autoNarr = () => aiNarr() && view.story.narrator !== "cagir";
@@ -328,6 +328,7 @@ Kurallar:
 - Son olanlara bağlan, sahneyi ileri taşı, söylenenleri tekrarlama. Oyunculara karşılık verebilecekleri bir şey bırak ama "Ne yapacaksın?" diye sorma, seçenek listeleme.
 - Büyük dönüm noktalarına (ölüm, savaşın sonucu, krallığın kaderi) tek başına karar verme.
 - [ZAR] satırlarındaki sonuçlar gerçekleşmiştir; sonucunu sahne olarak anlat. Zar, sayı ya da can puanından söz etme; kendin zar atma.${kidRule()}
+- [İÇ SES] satırları karakterin içinden geçenlerdir, kimse duymaz. Bunları açığa vurma, tekrarlama; en çok sahnenin havasını buna göre kur.
 - Başlık, isim ya da "Anlatıcı:" yazma.
 ${wish ? `- Oyuncular şimdi şunun anlatılmasını istedi, bunu anlat: ${wish}` : forced ? "- Oyuncular şimdi anlatmanı istedi; mutlaka bir şey yaz." : `- Karakterler özel bir konuşmanın ortasındaysa ve ekleyecek bir şey yoksa "text" alanını boş bırak.`}
 
@@ -339,7 +340,7 @@ ${view.chapters.length ? `\nDAHA ÖNCE OLANLAR:\n${view.chapters.slice(-6).map((
 ŞU ANKİ MEKÂN: ${placeName(view.story.scene || {})}
 
 SON KONUŞMALAR:
-${script().join("\n") || "(henüz kimse konuşmadı; sahneyi aç)"}
+${script(true).join("\n") || "(henüz kimse konuşmadı; sahneyi aç)"}
 KONUŞMALARIN SONU
 
 Yalnızca şu JSON'u ver: {"text": "anlatım"}`;
@@ -430,8 +431,10 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     const el = $(".voices"); if (!el) return;
     const v = currentVoice(), key = v.id || v;
     el.innerHTML = myChars().map((c) => `<button type="button" data-v="${esc(c.id)}" aria-pressed="${c.id === key}"><img alt="" src="${face(c, c.id === key ? view.mood : "sakin")}">${esc(c.name)}</button>`).join("") +
-      `<button type="button" data-v="narr" aria-pressed="${key === "narr"}">Anlatıcı</button><button type="button" data-v="ooc" aria-pressed="${key === "ooc"}">Karakter dışı</button>` + (myChars().length ? "" : `<button type="button" data-make>Karakter oluştur</button>`);
-    $$("[data-v]", el).forEach((b) => (b.onclick = () => { view.voice = b.dataset.v; pref.set("voice-" + view.sid, view.voice); voices(); drawStage(); $(".write textarea").focus(); }));
+      (v.id ? `<button type="button" data-think aria-pressed="${!!view.think}">İç ses</button>` : "") + `<button type="button" data-v="narr" aria-pressed="${key === "narr"}">Anlatıcı</button><button type="button" data-v="ooc" aria-pressed="${key === "ooc"}">Karakter dışı</button>`  + (myChars().length ? "" : `<button type="button" data-make>Karakter oluştur</button>`);
+    $$("[data-v]", el).forEach((b) => (b.onclick = () => { view.voice = b.dataset.v; view.think = false; pref.set("voice-" + view.sid, view.voice); voices(); drawStage(); $(".write textarea").focus(); }));
+    const hint = () => { const t = $(".write textarea"); t.placeholder = v === "narr" ? (pref.get("key") && aiNarr() ? "Ne anlatsın?" : "Ne olduğunu anlat") : v === "ooc" ? "Kendi aranızda yazın, kitaba girmez" : view.think ? "İçinden geçen…" : `${v.name} olarak yaz`; $(".composer").classList.toggle("thinking", !!(v.id && view.think)); };
+    if ($("[data-think]", el)) $("[data-think]", el).onclick = (e) => { view.think = !view.think; e.currentTarget.setAttribute("aria-pressed", view.think); hint(); $(".write textarea").focus(); };
     if ($("[data-make]", el)) $("[data-make]", el).onclick = () => maker();
     const np = $(".npcs"), ns = npcs(); np.hidden = false; const hasKey = !!pref.get("key");
     np.innerHTML = `<span>Yapay zekâ</span><button type="button" class="flip" data-row="ifade">‹ İfade</button><button type="button" data-narr ${view.busy[NARR] ? "disabled" : ""}>${view.busy[NARR] ? "Anlatıcı yazıyor…" : hasKey ? "✦ Anlatıcı" : "✦ Yapay zekâyı aç"}</button>` + ns.map((c) => `<button type="button" data-npc="${esc(c.id)}" title="${esc(c.name)} konuşsun" ${view.busy[c.id] ? "disabled" : ""}><img alt="" src="${face(c)}">${esc(c.name)}${view.busy[c.id] ? " düşünüyor…" : ""}</button>`).join("");
@@ -446,7 +449,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     // Kısa telefon ekranında ifade ve eylem tek satırı paylaşır
     const box = $(".composer"), row = (r) => { view.row = r; box.dataset.row = r === "ifade" && mo.hidden ? (ac.hidden ? "npc" : "eylem") : r === "eylem" && ac.hidden ? "npc" : r === "npc" && np.hidden ? "ifade" : r; }; row(view.row || "ifade"); $$("[data-row]", box).forEach((b) => (b.onclick = () => row(b.dataset.row)));
     ac.classList.toggle("only", mo.hidden && np.hidden); np.classList.toggle("only", mo.hidden && ac.hidden);
-    $(".write textarea").placeholder = v === "narr" ? (hasKey && aiNarr() ? "Ne anlatsın?" : "Ne olduğunu anlat") : v === "ooc" ? "Kendi aranızda yazın, kitaba girmez" : `${v.name} olarak yaz`;
+    hint();
   }
   function drawStage() {
     const bd = $(".backdrop"); if (!bd) return;
@@ -492,9 +495,9 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
       else if (m.kind === "dice") h += diceRow(m);
       else {
         const mine = m.by === user.uid, c = m.kind === "ic" ? view.chars.find((x) => x.id === m.char) : null;
-        const run = prev && prev.kind === m.kind && prev.by === m.by && prev.char === m.char && m.at - prev.at < 600000 && !passed.length;
-        h += `<div class="msg ${m.kind} ${mine && m.kind !== "narr" ? "mine" : ""}">` + (m.kind === "ic" ? `<img class="face" alt="" src="${face(c, m.mood)}">` : "") +
-          `<div class="bubble">${m.kind === "ic" && !run ? `<b style="color:${nameColor(c)}">${esc((c && c.name) || m.charName)}</b>` : m.kind === "ooc" && !run ? `<b>${esc(m.byName)}, karakter dışı</b>` : ""}${m.kind === "ic" && ART.ACTIONS[m.action] && m.text !== `*${ART.ACTIONS[m.action][1]}*` ? `<span class="act">${ART.ACTIONS[m.action][1]}</span>` : ""}<span class="t">${fmt(m.text)}</span> <time>${m.edited ? "düzenlendi, " : ""}${m.at ? clock(m.at) : ""}</time></div>` +
+        const run = prev && prev.kind === m.kind && prev.by === m.by && prev.char === m.char && !prev.think === !m.think && m.at - prev.at < 600000 && !passed.length;
+        h += `<div class="msg ${m.kind} ${m.think ? "think" : ""} ${mine && m.kind !== "narr" ? "mine" : ""}">` + (m.kind === "ic" ? `<img class="face" alt="" src="${face(c, m.mood)}">` : "") +
+          `<div class="bubble">${m.kind === "ic" && !run ? `<b style="color:${nameColor(c)}">${esc((c && c.name) || m.charName)}${m.think ? `<small>içinden</small>` : ""}</b>` : m.kind === "ooc" && !run ? `<b>${esc(m.byName)}, karakter dışı</b>` : ""}${m.kind === "ic" && ART.ACTIONS[m.action] && m.text !== `*${ART.ACTIONS[m.action][1]}*` ? `<span class="act">${ART.ACTIONS[m.action][1]}</span>` : ""}<span class="t">${fmt(m.text)}</span> <time>${m.edited ? "düzenlendi, " : ""}${m.at ? clock(m.at) : ""}</time></div>` +
           (mine || m.by === "npc" ? `<button class="more" data-more="${esc(m.id)}" aria-label="Mesaj seçenekleri">⋯</button>` : "") + `</div>`;
       }
       prev = m;
@@ -737,7 +740,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     const last = view.chapters[view.chapters.length - 1];
     const firstScene = g.take.find((m) => m.kind === "scene");
     const opening = firstScene === g.take[0] ? "" : [...view.chapters].reverse().map((c) => c.endPlace).find(Boolean) || "";
-    const lines = g.take.filter((m) => m.kind !== "ooc").map((m) => (m.kind === "scene" ? `[MEKÂN: ${m.text}]` : m.kind === "narr" ? `[ANLATICI] ${m.text}` : m.kind === "dice" ? `[ZAR] ${m.text}` : `${cn(m)}${[m.mood && m.mood !== "sakin" && ART.MOODS[m.mood] ? ART.MOODS[m.mood].toLocaleLowerCase("tr") : "", ART.ACTIONS[m.action] && !m.text.includes(ART.ACTIONS[m.action][1]) ? ART.ACTIONS[m.action][1] : ""].filter(Boolean).join("; ").replace(/^(.+)$/, " ($1)")}: ${m.text}`));
+    const lines = g.take.filter((m) => m.kind !== "ooc").map((m) => (m.kind === "scene" ? `[MEKÂN: ${m.text}]` : m.kind === "narr" ? `[ANLATICI] ${m.text}` : m.kind === "dice" ? `[ZAR] ${m.text}` : `${cn(m)}${[m.mood && m.mood !== "sakin" && ART.MOODS[m.mood] ? ART.MOODS[m.mood].toLocaleLowerCase("tr") : "", ART.ACTIONS[m.action] && !m.text.includes(ART.ACTIONS[m.action][1]) ? ART.ACTIONS[m.action][1] : ""].filter(Boolean).join("; ").replace(/^(.+)$/, " ($1)")}${m.think ? " [İÇ SES]" : ""}: ${m.text}`));
     return `Sen deneyimli bir romancısın. Aşağıda iki kişinin birlikte yazdığı bir rol yapma sohbeti var. Bunu akıcı bir romanın ${view.chapters.length + 1}. bölümüne dönüştür.
 
 Kurallar:
@@ -747,6 +750,7 @@ Kurallar:
 - Duygu, mekân ve hareket betimlemesiyle zenginleştir. Yıldız ya da parantez içindeki yazılar karakterin hareketi ve ruh hâlidir.
 - Bölümü sohbetin bittiği yerde bitir; sonrasını tahmin etme.
 - [ZAR] satırları dövüşün ve denemelerin sonucudur. Sonucuna sadık kalıp sahne olarak anlat; zardan, sayılardan ve can puanından söz etme.${kidRule()}
+- [İÇ SES] satırları karakterin söylemediği düşüncelerdir. Konuşma olarak yazma, iç monolog ya da düşünce olarak anlat. Öteki karakterler bunları bilmez. ÖZET kısmına iç sesleri yazma.
 - Mekân ya da zaman değişince araya tek başına * * * satırı koy. Başka biçimlendirme kullanma.
 ${wish ? `- Yazarların özel isteği: ${wish}\n` : ""}
 HİKÂYENİN ADI: ${view.story.title}
