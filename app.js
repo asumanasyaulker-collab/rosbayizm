@@ -25,7 +25,7 @@
   }
   const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { console.error(e); toast(explain(e)); } };
   const isImg = (s) => typeof s === "string" && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s);
-  const full = (c) => ({ ...((c && c.look) || {}), nation: c && c.nation });
+  const full = (c) => ({ ...(ART.modern(c && c.look) || {}), nation: c && c.nation });
   const portrait = (c, mood) => (c && isImg(c.image) ? c.image : ART.bust(full(c), mood || "sakin"));
   const face = (c, mood) => (c && isImg(c.image) ? c.image : ART.face(full(c), mood || "sakin"));
   function placeBg(sc) {
@@ -461,8 +461,8 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
   }
   function maker(c, npc = !!c && c.owner === "npc") {
     let when = (c && c.when) || "ad";
-    let look = { ...ART.DEFAULT_LOOK, ...(c && c.look && c.look.v === 3 ? c.look : ART.PRESETS.kral[1]) }, image = (c && c.image) || null, cutout = !!(c && c.cutout), nation = (c && c.nation) || "", mood = "sakin", action = "", start = 0, tab = "Hazır";
-    look.extras = [...(look.extras || [])]; const L = ART.LABELS;
+    let look = { ...ART.DEFAULT_LOOK, ...(c && c.look && c.look.v === 3 ? ART.modern(c.look) : ART.PRESETS.kral[1]) }, image = (c && c.image) || null, cutout = !!(c && c.cutout), nation = (c && c.nation) || "", mood = "sakin", action = "", start = 0, tab = "Hazır";
+    look.extras = [...(look.extras || [])]; look.cut = look.cut || ""; const L = ART.LABELS;
     const sw = (k) => `<fieldset><legend>${L[k]}</legend><div class="opts">${ART.SWATCHES[k].map((x, i) => `<button type="button" class="sw" data-k="${k}" data-val="${x}" style="background:${x}" aria-label="${L[k]} ${i + 1}"></button>`).join("")}<input type="color" data-color="${k}" aria-label="${L[k]}, özel renk"></div></fieldset>`;
     const op = (k) => `<fieldset><legend>${L[k]}</legend><div class="opts">${Object.entries(ART.OPTIONS[k]).map(([v, t]) => `<button type="button" data-k="${k}" data-val="${v}">${t}</button>`).join("")}</div></fieldset>`;
     const dyes = `<fieldset><legend>Kıyafeti boya</legend><div class="opts"><button type="button" data-dye="">Boyama</button>${ART.DYES.map((x, i) => `<button type="button" class="sw" data-dye="${x}" style="background:${x}" aria-label="Kıyafet rengi ${i + 1}"></button>`).join("")}<input type="color" data-dyec aria-label="Kıyafet rengi, özel" value="#8c2326"></div></fieldset>`;
@@ -494,7 +494,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
       if (q.when) when = q.when; else if (q.mood) mood = q.mood; else if (q.act) { action = action === q.act ? "" : q.act; start = Date.now(); } else if (q.nat) nation = nation === q.nat ? "" : q.nat; else if (q.tabx) { tab = q.tabx; if (tab === OUT) wear(); } else if (q.wear) { const [n, c2] = q.wear.split("."); look = ART.wear(n, c2, look, part, !!keepC, cut); if (!nation && part === "hepsi" && ART.NATIONS[n]) nation = n; if (part !== "hepsi") wear(); }
       else if (q.preset) look = { ...ART.PRESETS[q.preset][1], extras: [...ART.PRESETS[q.preset][1].extras] };
       else if (q.k === "extras") look.extras = look.extras.includes(q.val) ? look.extras.filter((x) => x !== q.val) : [...look.extras, q.val];
-      else look[q.k] = q.val;
+      else { const sex = (b2) => (b2 === "ince" || b2 === "kadin" ? "kadin" : "erkek"), was = sex(look.build); look[q.k] = q.val; if (q.k === "build" && sex(q.val) !== was && !look.cut) { undye(); look = ART.recut(look, was, sex(q.val)); } }
       paint();
     });
     $$("[data-color]", d).forEach((i) => (i.oninput = () => { undye(); look[i.dataset.color] = i.value; paint(); }));

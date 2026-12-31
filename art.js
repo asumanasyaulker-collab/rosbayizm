@@ -113,13 +113,13 @@
       halk: { e: { top: "yelek", topColor: "#a8606a", bootColor: "#5a2c30" } }
     },
     invidia: {
-      muhafiz: { e: { cloak: "kisa", cloakColor: "#a97f2e", extras: ["sarik", "boncuk"] }, k: { bottom: "etek", bottomColor: "#8a3f1c" } },
+      muhafiz: { e: { cloak: "kisa", cloakColor: "#a97f2e", extras: ["sarik"], shoulder: "celik" }, k: { bottom: "etek", bottomColor: "#8a3f1c" } },
       soylu: { e: { top: "kaftan", topColor: "#b8722a", sleeve: "genis", bottom: "salvar", bottomColor: "#8a3f1c", feet: "cizme", cloak: "salli", cloakColor: "#c39a3a", extras: ["sarik", "islem"] } },
       halk: { e: { extras: ["sarik"], cloak: "yok", top: "gomlek" } }
     },
     acedia: {
       muhafiz: { e: { bottom: "zirhli", cloak: "kapuson", extras: [] } },
-      soylu: { e: { top: "kaftan", sleeve: "genis", bottom: "pantolon", bottomColor: "#5a4a40", feet: "cizme", cloak: "uzun", cloakColor: "#a3aea4", liningColor: "#6d5a4c", belt: "isleme", hands: "ciplak", extras: ["altintac", "zincir"] } },
+      soylu: { e: { top: "kaftan", sleeve: "dar", bottom: "pantolon", bottomColor: "#5a4a40", feet: "cizme", cloak: "uzun", cloakColor: "#a3aea4", liningColor: "#6d5a4c", belt: "isleme", hands: "eldiven", shoulder: "kurk", extras: ["altintac", "islem"] } },
       halk: { e: { bottom: "salvar", bottomColor: "#6b5f54", sleeve: "sivali", feet: "cizme", cloak: "sal" } }
     },
     gula: {
@@ -128,7 +128,8 @@
     },
     ozel: { saray: { k: { bottom: "katli", bottomColor: "#b01c24" } }, gezgin: { k: { top: "korse", topColor: "#26262e", sleeve: "ciplak", bottom: "yirtmac", bottomColor: "#2b2a33" } } }
   };
-  Object.entries(FARK).forEach(([n, cs]) => Object.entries(cs).forEach(([c, { e = {}, k = {} }]) => { const { k: k0 = {}, ...b } = OUTFITS[n][c]; OUTFITS[n][c] = { ...b, ...e, k: { extras: b.extras || [], ...b, ...k0, ...k } }; }));
+  const ESKI = []; // eskiden erkeklere de kadın kesimi giydiren takımlar
+  Object.entries(FARK).forEach(([n, cs]) => Object.entries(cs).forEach(([c, { e = {}, k = {} }]) => { const { k: k0 = {}, ...b } = OUTFITS[n][c]; if (FARK[n][c].e) ESKI.push([n, c, b]); OUTFITS[n][c] = { ...b, ...e, k: { extras: b.extras || [], ...b, ...k0, ...k } }; }));
   const DYES = ["#8c2326", "#c2542c", "#c39a3a", "#5f6b32", "#2d5a4a", "#2f7f8c", "#2f4478", "#4a3470", "#8a3a68", "#6b4a34", "#d6ccb8", "#8b8f98", "#25232c"];
   function hsl(h) { const [r, g, b] = rgb(h).map((v) => v / 255), M = Math.max(r, g, b), m = Math.min(r, g, b), l = (M + m) / 2, d = M - m; return [d ? (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 : 0, d ? d / (1 - Math.abs(2 * l - 1)) : 0, l]; }
   function hex(h, q, l) { const a = q * Math.min(l, 1 - l), f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); }; return "#" + f(0) + f(8) + f(4); }
@@ -136,7 +137,11 @@
   function dye(look, color) { const ch = (h) => { const p = rgb(h); return (Math.max(...p) - Math.min(...p)) / 255; }, four = ["topColor", "bottomColor", "cloakColor", "liningColor"], acc = four.map((q) => look[q]).sort((a, b) => ch(b) - ch(a))[0], vivid = ch(acc) > 0.4, t = hsl(color), base = hsl(vivid ? acc : look.topColor), r = { ...look }; if (vivid && ch(look.bootColor) > 0.3) four.push("bootColor"); four.forEach((q) => { if (vivid && ch(look[q]) < 0.12) return; const c = hsl(look[q]), l = t[2] + (c[2] - base[2]) * 0.9; r[q] = hex(t[0], Math.min(0.9, t[1] * (q === "liningColor" ? 1.1 : 0.95)), Math.max(0.1, Math.min(0.88, l))); }); return r; }
   // kıyafetten tek parça almak için
   const PARTS = { hepsi: ["Hepsi"], ust: ["Üst ve kollar", "top", "sleeve", "hands", "topColor"], alt: ["Alt ve ayakkabı", "bottom", "feet", "bottomColor", "bootColor"], pelerin: ["Pelerin ve omuz", "cloak", "shoulder", "cloakColor", "liningColor"], taki: ["Kemer ve takı", "belt", "extras", "metalColor"], esya: ["Eldeki eşya", "item"] };
-  function wear(nation, cls, look, part = "hepsi", keep = false, cut = "") { const o = outfit(nation, cls, look, cut), r = { ...look }, ks = part === "hepsi" ? Object.values(PARTS).flatMap((q) => q.slice(1)) : PARTS[part].slice(1); ks.forEach((q) => { if (!(keep && /Color$/.test(q))) r[q] = o[q]; }); return r; }
+  function wear(nation, cls, look, part = "hepsi", keep = false, cut = "") { const o = outfit(nation, cls, look, cut), r = { ...look }, ks = part === "hepsi" ? Object.values(PARTS).flatMap((q) => q.slice(1)) : PARTS[part].slice(1); ks.forEach((q) => { if (!(keep && /Color$/.test(q))) r[q] = o[q]; }); r.cut = cut; return r; }
+  // beden kadından erkeğe (ya da tersi) dönünce aynı takımın öbür kesimine geç; değiştirilmiş renkler kalır
+  function recut(look, from, to) { for (const n in OUTFITS) for (const c in OUTFITS[n]) { const a = outfit(n, c, look, from), b = outfit(n, c, look, to); if (["top", "bottom", "cloak"].every((q) => a[q] === look[q]) && ["top", "bottom", "cloak"].some((q) => a[q] !== b[q])) { const r = { ...look }; Object.keys(OUTFITS[n][c].k).concat("extras").forEach((q) => { if (q === "extras") r.extras = b.extras; else if (!/Color$/.test(q) || a[q] === look[q]) r[q] = b[q]; }); return r; } } return look; }
+  // kayıtlı eski erkek karakterleri yeni erkek kesimine geçir (cut alanı olanlar bilerek seçilmiştir)
+  function modern(look) { if (!look || "cut" in look || look.build === "ince" || look.build === "kadin") return look; const o = ESKI.find(([, , b]) => ["top", "bottom", "cloak"].every((q) => b[q] === look[q])); if (!o) return look; const [n, c, b] = o, y = outfit(n, c, look, "erkek"), r = { ...look }; Object.keys(b).forEach((q) => { if (q !== "extras" && (!/Color$/.test(q) || b[q] === look[q])) r[q] = y[q]; }); const old = b.extras || []; r.extras = [...new Set([...(look.extras || []).filter((q) => !old.includes(q)), ...y.extras])]; return r; }
   function outfit(nation, cls, look, cut) { const { k, ...o } = OUTFITS[nation][cls], slim = cut ? cut === "kadin" : look.build === "ince" || look.build === "kadin", face = ["yara", "dovme", "elf", "boynuz", "kupe", "bant", "isilti", "kanat", "hale"]; return { ...look, extras: [...(look.extras || []).filter((q) => face.includes(q)), ...((slim && k && k.extras) || o.extras || [])], ...Object.fromEntries(Object.entries({ ...o, ...(slim ? k : {}) }).filter(([q]) => q !== "extras")) }; }
   Object.values(PRESETS).forEach((p) => (p[1] = { ...DEFAULT_LOOK, ...p[1] }));
 
@@ -703,6 +708,6 @@
   const SCENES = { kiyi: "Sürgün adası", kamp: "Ada kampı", taht: "Taht salonu", galeri: "Kemerli galeri", avlu: "Kale avlusu", tapinak: "Tapınak", oda: "Yatak odası", arsiv: "Arşiv", zindan: "Zindan", sokak: "Kasaba sokağı", han: "Han", col: "Kum denizi", liman: "Gök limanı" };
   const cache = new Map();
   const art = (name, crop) => (look, mood) => { const key = name + mood + JSON.stringify(look || {}); if (!cache.has(key)) { if (cache.size > 300) cache.clear(); cache.set(key, render(look, mood, crop)); } return cache.get(key); };
-  window.ART = { PARTS, wear, DYES, dye, OUTFITS, CLASSES, outfit, ACTIONS, draw, OPTIONS, LABELS, GROUPS, MOODS, SWATCHES, DEFAULT_LOOK, PRESETS, NATIONS, SCENES, TIMES, sigil, character: art("c", [0, 0, W, H]), W, H, face: art("f", [40, 27, 32, 32, 1]), bust: art("b", [20, 0, 72, 72, 1]),
+  window.ART = { recut, modern, PARTS, wear, DYES, dye, OUTFITS, CLASSES, outfit, ACTIONS, draw, OPTIONS, LABELS, GROUPS, MOODS, SWATCHES, DEFAULT_LOOK, PRESETS, NATIONS, SCENES, TIMES, sigil, character: art("c", [0, 0, W, H]), W, H, face: art("f", [40, 27, 32, 32, 1]), bust: art("b", [20, 0, 72, 72, 1]),
     scene: (id, time) => `mekan/${SCENES[id] ? id : "kiyi"}-${TIMES[time] ? time : "gunduz"}.png` };
 })();
