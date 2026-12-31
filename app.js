@@ -329,11 +329,14 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     np.innerHTML = "<span>NPC</span>" + ns.map((c) => `<button type="button" data-npc="${esc(c.id)}" title="${esc(c.name)} konuşsun" ${view.busy[c.id] ? "disabled" : ""}><img alt="" src="${face(c)}">${esc(c.name)}${view.busy[c.id] ? " düşünüyor…" : ""}</button>`).join("");
     $$("[data-npc]", np).forEach((b) => (b.onclick = () => (pref.get("key") ? askNpcs([b.dataset.npc], null, true) : needKey())));
     const ac = $(".acts"); ac.hidden = !v.id;
-    ac.innerHTML = "<span>Eylem</span>" + Object.entries(ART.ACTIONS).map(([k, n]) => `<button type="button" data-a="${k}" aria-pressed="${k === view.action}">${n[0]}</button>`).join("");
+    ac.innerHTML = `<span>Eylem</span><button type="button" class="flip" data-row="ifade">‹ İfade</button>` + Object.entries(ART.ACTIONS).map(([k, n]) => `<button type="button" data-a="${k}" aria-pressed="${k === view.action}">${n[0]}</button>`).join("");
     $$("[data-a]", ac).forEach((b) => (b.onclick = () => { view.action = view.action === b.dataset.a ? "" : b.dataset.a; $$("[data-a]", ac).forEach((x) => x.setAttribute("aria-pressed", x.dataset.a === view.action)); if (view.action) view.fx[v.id] = { start: Date.now(), until: Date.now() + 5000, action: view.action }; }));
     const mo = $(".moods"); mo.hidden = !v.id || !!v.image;
-    mo.innerHTML = "<span>İfade</span>" + Object.entries(ART.MOODS).map(([k, n]) => `<button type="button" data-m="${k}" aria-pressed="${k === view.mood}">${n}</button>`).join("");
+    mo.innerHTML = `<span>İfade</span><button type="button" class="flip" data-row="eylem">Eylem ›</button>` + Object.entries(ART.MOODS).map(([k, n]) => `<button type="button" data-m="${k}" aria-pressed="${k === view.mood}">${n}</button>`).join("");
     $$("[data-m]", mo).forEach((b) => (b.onclick = () => { view.mood = b.dataset.m; $$("[data-m]", mo).forEach((x) => x.setAttribute("aria-pressed", x === b)); const fi = $("[aria-pressed=true] img", el); if (fi) fi.src = face(v, view.mood); drawStage(); }));
+    // Kısa telefon ekranında ifade ve eylem tek satırı paylaşır
+    const box = $(".composer"), row = (r) => { view.row = r; box.dataset.row = mo.hidden ? "eylem" : r; }; row(view.row || "ifade"); $$("[data-row]", box).forEach((b) => (b.onclick = () => row(b.dataset.row)));
+    ac.classList.toggle("only", mo.hidden);
     $(".write textarea").placeholder = v === "narr" ? "Ne olduğunu anlat" : v === "ooc" ? "Kendi aranızda yazın, kitaba girmez" : `${v.name} olarak yaz`;
   }
   function drawStage() {

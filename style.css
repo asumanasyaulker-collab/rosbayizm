@@ -117,6 +117,7 @@ label.field small, .hint { display: block; font: 400 17px/1.35 var(--read); colo
 .voices img { width: 32px; height: 32px; margin-left: -9px; object-fit: cover; object-position: top; image-rendering: pixelated; }
 .moods button { min-height: 34px; font-size: 20px; padding: 0 10px; color: var(--dim); }
 .voices [aria-pressed=true] { background: var(--blood); color: #fff; }
+.moods .flip { display: none; position: sticky; left: 0; z-index: 1; color: var(--gold); background: var(--panel); border: 2px solid var(--line); }
 .moods [aria-pressed=true] { background: var(--gold); color: #1b1208; }
 .npcs img { width: 28px; height: 28px; margin-left: -6px; object-fit: cover; object-position: top; image-rendering: pixelated; }
 .npcs button { color: var(--text); }
@@ -232,6 +233,16 @@ legend { padding: 0; margin-bottom: 6px; color: var(--gold); }
   .portrait { height: 190px; } .portrait img { width: 144px; height: 144px; }
   .cast h3 { font-size: 29px; }
   .sheet { padding: 22px 18px; } .sheet h1 { font-size: 54px; }
+}
+/* iPhone SE gibi kısa ekranlar */
+@media (max-height: 640px) and (max-width: 760px) {
+  .bar { padding: 0 6px; } .bar button { min-height: 34px; } .bar h1 { font-size: 24px; } .bar nav button { padding: 2px 4px; }
+  .stage { grid-template-rows: clamp(204px, 36vh, 240px) minmax(0, 1fr); grid-template-rows: clamp(204px, 36dvh, 240px) minmax(0, 1fr); }
+  .actor-slot { padding-bottom: 26px; } .actor-slot figcaption { font-size: 19px; bottom: 2px; } .actor-slot .mug { width: 72px; height: 72px; top: 6px; }
+  .log { padding: 8px 8px; gap: 8px; } .typing { min-height: 20px; }
+  .composer { padding: 4px 8px calc(6px + env(safe-area-inset-bottom)); border-width: 3px; } .voices button { min-height: 36px; } .write { margin-top: 3px; } .write textarea, .write .btn { min-height: 44px; }
+  .moods > span { display: none; } .npcs > span { display: block; } .moods .flip { display: flex; } .acts.only .flip { display: none; }
+  .composer[data-row=ifade] .acts, .composer[data-row=eylem] .moods:not(.acts):not(.npcs) { display: none; }
 }
 @media (max-height: 470px) and (max-width: 1100px) { .stage { grid-template-rows: 0 minmax(0, 1fr); } .actor-slot { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
