@@ -705,7 +705,7 @@
 
   /* ---------- Mekânlar ---------- */
   const TIMES = { gunduz: "Tutulma", aksam: "Kızıl akşam", gece: "Gece" };
-  const SCENES = { kiyi: "Sürgün adası", kamp: "Ada kampı", taht: "Taht salonu", galeri: "Kemerli galeri", avlu: "Kale avlusu", tapinak: "Tapınak", oda: "Yatak odası", arsiv: "Arşiv", zindan: "Zindan", sokak: "Kasaba sokağı", han: "Han", col: "Kum denizi", liman: "Gök limanı" };
+  const SCENES = { kiyi: "Sürgün adası", kamp: "Ada kampı", taht: "Taht salonu", galeri: "Kemerli galeri", avlu: "Kale avlusu", tapinak: "Tapınak", oda: "Yatak odası", arsiv: "Arşiv", zindan: "Zindan", sokak: "Kasaba sokağı", han: "Han", col: "Kum denizi", liman: "Gök limanı", ira_s: "Ira, demir kale", ira_i: "Ira, savaş salonu", superbia_s: "Superbia, heykeller sarayı", superbia_i: "Superbia, aynalı galeri", avaritia_s: "Avaritia, kasa şehri", avaritia_i: "Avaritia, hazine", luxuria_s: "Luxuria, çiçekli kanal", luxuria_i: "Luxuria, kadife salon", invidia_s: "Invidia, göz kulesi", invidia_i: "Invidia, kafesli avlu", gula_s: "Gula, bacalı pazar", gula_i: "Gula, ziyafet salonu", acedia_s: "Acedia, batık katedral", acedia_i: "Acedia, uyku odası" };
   const cache = new Map();
   const art = (name, crop) => (look, mood) => { const key = name + mood + JSON.stringify(look || {}); if (!cache.has(key)) { if (cache.size > 300) cache.clear(); cache.set(key, render(look, mood, crop)); } return cache.get(key); };
   window.ART = { recut, modern, PARTS, wear, DYES, dye, OUTFITS, CLASSES, outfit, ACTIONS, draw, OPTIONS, LABELS, GROUPS, MOODS, SWATCHES, DEFAULT_LOOK, PRESETS, NATIONS, SCENES, TIMES, sigil, character: art("c", [0, 0, W, H]), W, H, face: art("f", [40, 27, 32, 32, 1]), bust: art("b", [20, 0, 72, 72, 1]),

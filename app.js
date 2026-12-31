@@ -404,7 +404,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
   /* ---------- Mekân ---------- */
   function places() {
     const cur = view.story.scene || {}; let time = cur.time || "gunduz";
-    const d = dialog(`<div class="dlg"><h2>Mekân değiştir</h2><div class="opts" role="group" aria-label="Günün saati">${Object.entries(ART.TIMES).map(([k, n]) => `<button data-t="${k}" aria-pressed="${k === time}">${n}</button>`).join("")}</div><div class="places"></div><label class="field">Buranın hikâyedeki adı <small>İsteğe bağlı. Mekânı seçmeden önce yaz, örneğin "Kuzey Kulesi".</small><input maxlength="60" data-name></label><div class="row end"><button class="btn" data-close>Kapat</button></div></div>`, "wide");
+    const d = dialog(`<div class="dlg"><h2>Mekân değiştir</h2><div class="opts" role="group" aria-label="Günün saati">${Object.entries(ART.TIMES).map(([k, n]) => `<button data-t="${k}" aria-pressed="${k === time}">${n}</button>`).join("")}</div><label class="field">Buranın hikâyedeki adı <small>İsteğe bağlı. Mekânı seçmeden önce yaz, örneğin "Kuzey Kulesi".</small><input maxlength="60" data-name></label><div class="places"></div><div class="row end"><button class="btn" data-close>Kapat</button></div></div>`, "wide");
     const choose = guard(async (sc) => {
       const n = $("[data-name]", d).value.trim(); if (n) sc.name = n; d.close();
       await store.set("stories", view.sid, { scene: { id: sc.id || null, time: sc.time || null, custom: sc.custom || null, name: sc.name || null } });
@@ -412,7 +412,8 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     });
     const draw = () => {
       const g = $(".places", d);
-      g.innerHTML = Object.entries(ART.SCENES).map(([k, n]) => `<button data-s="${k}" ${!cur.custom && cur.id === k && cur.time === time ? "aria-current=true" : ""}><span>${n}</span></button>`).join("") + view.scenes.map((s) => `<button data-c="${esc(s.id)}" ${cur.custom === s.id ? "aria-current=true" : ""}><span>${esc(s.name)}</span></button>`).join("") + `<button class="add" data-up>Kendi resmini ekle</button>`;
+      const tile = ([k, n]) => `<button data-s="${k}" ${!cur.custom && cur.id === k && cur.time === time ? "aria-current=true" : ""}><span>${n}</span></button>`, all = Object.entries(ART.SCENES);
+      g.innerHTML = `<h3>Genel</h3>` + all.filter(([k]) => !k.includes("_")).map(tile).join("") + `<h3>Yedi ülke</h3>` + all.filter(([k]) => k.includes("_")).map(tile).join("") + `<h3>Sizin resimleriniz</h3>` + view.scenes.map((s) => `<button data-c="${esc(s.id)}" ${cur.custom === s.id ? "aria-current=true" : ""}><span>${esc(s.name)}</span></button>`).join("") + `<button class="add" data-up>Kendi resmini ekle</button>`;
       $$("[data-s]", g).forEach((b) => { setBg(b, { id: b.dataset.s, time }); b.onclick = () => choose({ id: b.dataset.s, time }); });
       $$("[data-c]", g).forEach((b) => { const s = view.scenes.find((x) => x.id === b.dataset.c); setBg(b, { custom: s.id }); b.onclick = () => choose({ custom: s.id, name: s.name }); });
       $("[data-up]", g).onclick = guard(async () => {
