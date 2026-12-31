@@ -125,7 +125,7 @@
       halk: { e: { extras: ["sarik"], cloak: "yok", top: "gomlek" } }
     },
     acedia: {
-      muhafiz: { e: { bottom: "zirhli", cloak: "kapuson", extras: [] } },
+      muhafiz: { e: { bottom: "zirhli", cloak: "kapuson", extras: [] }, k: { bottom: "zirhli" } },
       soylu: { e: { top: "kaftan", sleeve: "dar", bottom: "pantolon", bottomColor: "#5a4a40", feet: "cizme", cloak: "uzun", cloakColor: "#a3aea4", liningColor: "#6d5a4c", belt: "isleme", hands: "eldiven", shoulder: "kurk", extras: ["altintac", "islem"] } },
       halk: { e: { bottom: "salvar", bottomColor: "#6b5f54", sleeve: "sivali", feet: "cizme", cloak: "sal" } }
     },
@@ -150,8 +150,8 @@
   function wear(nation, cls, look, part = "hepsi", keep = false, cut = "") { const o = typeof nation === "string" ? outfit(nation, cls, look, cut) : { ...look, ...nation, extras: [...(look.extras || []).filter((q) => YUZ.includes(q)), ...(nation.extras || [])] }, r = { ...look }, ks = part === "hepsi" ? Object.values(PARTS).flatMap((q) => q.slice(1)) : PARTS[part].slice(1); ks.forEach((q) => { if (!(keep && /Color$/.test(q))) r[q] = o[q]; }); r.cut = cut; return r; }
   // beden kadından erkeğe (ya da tersi) dönünce aynı takımın öbür kesimine geç; değiştirilmiş renkler kalır
   function recut(look, from, to) { for (const n in OUTFITS) for (const c in OUTFITS[n]) { const a = outfit(n, c, look, from), b = outfit(n, c, look, to); if (["top", "bottom", "cloak"].every((q) => a[q] === look[q]) && ["top", "bottom", "cloak"].some((q) => a[q] !== b[q])) { const r = { ...look }; Object.keys(OUTFITS[n][c].k).concat("extras").forEach((q) => { if (q === "extras") r.extras = b.extras; else if (!/Color$/.test(q) || a[q] === look[q]) r[q] = b[q]; }); return r; } } return look; }
-  // kayıtlı eski erkek karakterleri yeni erkek kesimine geçir (cut alanı olanlar bilerek seçilmiştir)
-  function modern(look) { if (!look || "cut" in look || look.build === "ince" || look.build === "kadin") return look; const o = ESKI.find(([, , b]) => ["top", "bottom", "cloak"].every((q) => b[q] === look[q])); if (!o) return look; const [n, c, b] = o, y = outfit(n, c, look, "erkek"), r = { ...look }; Object.keys(b).forEach((q) => { if (q !== "extras" && (!/Color$/.test(q) || b[q] === look[q])) r[q] = y[q]; }); const old = b.extras || []; r.extras = [...new Set([...(look.extras || []).filter((q) => !old.includes(q)), ...y.extras])]; return r; }
+  // kayıtlı eski erkek karakterleri yeni erkek kesimine geçir (kadın kesimini bilerek seçenlere dokunma)
+  function modern(look) { if (look && look.top === "zirh" && look.bottom === "dar" && look.cloak === "uzun") look = { ...look, bottom: "zirhli", ...(look.build === "ince" || look.build === "kadin" || look.cut === "kadin" ? {} : { cloak: "kapuson", extras: (look.extras || []).filter((q) => q !== "duvak") }) }; if (!look || look.cut === "kadin" || look.build === "ince" || look.build === "kadin") return look; const o = ESKI.find(([, , b]) => ["top", "bottom", "cloak"].every((q) => b[q] === look[q])); if (!o) return look; const [n, c, b] = o, y = outfit(n, c, look, "erkek"), r = { ...look }; Object.keys(b).forEach((q) => { if (q !== "extras" && (!/Color$/.test(q) || b[q] === look[q])) r[q] = y[q]; }); const old = b.extras || []; r.extras = [...new Set([...(look.extras || []).filter((q) => !old.includes(q)), ...y.extras])]; return r; }
   function outfit(nation, cls, look, cut) { const { k, ...o } = OUTFITS[nation][cls], slim = cut ? cut === "kadin" : look.build === "ince" || look.build === "kadin", face = ["cil", "ben", "kirisik", "yara", "dovme", "elf", "boynuz", "kupe", "bant", "isilti", "kanat", "hale"]; return { ...look, extras: [...(look.extras || []).filter((q) => face.includes(q)), ...((slim && k && k.extras) || o.extras || [])], ...Object.fromEntries(Object.entries({ ...o, ...(slim ? k : {}) }).filter(([q]) => q !== "extras")) }; }
   Object.values(PRESETS).forEach((p) => (p[1] = { ...DEFAULT_LOOK, ...p[1] }));
 
