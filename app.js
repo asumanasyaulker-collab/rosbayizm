@@ -2,7 +2,7 @@
   "use strict";
   const CFG = window.CONFIG || {}, SITE = CFG.siteAdi || "İki Kalem";
   const app = document.getElementById("app"), toastEl = document.getElementById("toast");
-  const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"], CHAT = ["gemini-3.5-flash-lite", "gemini-4-hydrogen"]; // sohbet için ücretsiz hakkı daha bol olanlar önce
+  const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"], CHAT = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"], tired = {}; // sohbette önce iyi yazan model; hakkı dolunca yarım saat hafif olana geçilir
   const CHAPTER_CHARS = 40000, PAGE = 100;
   let store, user = null, stories = null, view = {}, unsubs = [], storiesUnsub = null;
 
@@ -148,6 +148,16 @@
     });
   }
 
+  const VER = ((document.querySelector('script[src*="app.js"]') || {}).src || "").split("v=")[1] || "";
+  async function freshen() {
+    if (document.hidden || !VER) return;
+    try {
+      const now = ((await (await fetch("index.html?t=" + Date.now(), { cache: "no-store" })).text()).match(/app\.js\?v=(\d+)/) || [])[1]; if (!now || +now <= +VER) return;
+      const ta = $(".write textarea"), busy = document.querySelector("dialog[open]") || (ta && ta.value.trim()) || view.draft || Object.keys(view.busy || {}).length;
+      if (busy) return; if (sessionStorage.getItem("ikikalem-yeni") === now) return toast("Sitenin yeni sürümü var. Sayfayı yenile."); sessionStorage.setItem("ikikalem-yeni", now); location.reload();
+    } catch {}
+  }
+  document.addEventListener("visibilitychange", freshen); setInterval(freshen, 180000);
   function settings() {
     const d = dialog(`<form method="dialog"><h2>Ayarlar</h2>
       <label class="field">Görünen adın<input name="name" maxlength="40" value="${esc(user.name)}"></label>
@@ -156,7 +166,7 @@
       <label class="field">Gemini anahtarı <small>Sadece bu tarayıcıda saklanır. Birinizde olması yeter, ama o kişi sitedeyken çalışır. Ücretsiz kullanımda Google, gönderilen metinleri ürünlerini geliştirmek için kullanabilir.</small><input name="key" type="password" autocomplete="off" value="${esc(pref.get("key"))}"></label>
       <p><button type="button" class="btn" data-try>Dene</button> <span data-res role="status"></span></p>
       <label class="field">Kitabı yazan model<input name="model" list="models" value="${esc(pref.get("model") || MODELS[0])}"></label><datalist id="models">${MODELS.map((m) => `<option value="${m}">`).join("")}</datalist>
-      <div class="row end"><button type="button" class="btn" data-close>Vazgeç</button><button class="btn main">Kaydet</button></div></form>`);
+      <p><small>Site sürümü: ${VER}</small></p><div class="row end"><button type="button" class="btn" data-close>Vazgeç</button><button class="btn main">Kaydet</button></div></form>`);
     $("[data-try]", d).onclick = async (e) => {
       const k = $("[name=key]", d).value.trim(), out = $("[data-res]", d), b = e.target; if (!k) { out.textContent = "Önce anahtarı yapıştır."; return; }
       b.disabled = true; out.textContent = "Deneniyor…"; try { await gemini('Yalnızca şu JSON\'u ver: {"text":"tamam"}', { json: true, key: k }); out.textContent = "Çalışıyor. Kaydetmeyi unutma."; } catch (x) { out.textContent = x.message; } b.disabled = false;
@@ -306,9 +316,11 @@
   const canDo = (look, act) => !ART.isKid(look) || (look.build === "bebek" ? ["gul", "agla"].includes(act) : act !== "sigara");
   // Aşk sahnelerinin üslubu: yalnızca yetişkin karakterler, örtülü anlatım
   function loveRule() { return `
-- AŞK SAHNELERİ (yalnızca yetişkin karakterler arasında, iki taraf da istiyorsa): Yakınlığı gerçekçi ve örtülü anlat. Ne olduğu anlaşılsın ama açık cinsel ayrıntı, cinsel organ adı ya da kaba söz kullanma. Bakış, nefes, titreyen el, çözülen bir düğme, yarım kalan cümle, tene değen kumaş, sönen mum gibi somut küçük ayrıntılarla ima et.
-- Aşkı aceleye getirme: çekingenlik, tereddüt, gerilim ve özlem olsun. Duygu, karakterlerin geçmişine ve kişiliğine uysun. Klişe ve abartılı benzetmelerden kaçın.
-- En mahrem anda perdeyi kapat: zamanı atla, ertesi sabahı ya da geride kalan izleri göster. Bir taraf istemiyorsa yakınlaşmayı sürdürme. Sahnede çocuk varsa aşk sahnesi yazma.`; }
+- AŞK SAHNELERİ (yalnızca yetişkin karakterler arasında, iki taraf da istiyorsa): Yakınlığı geçiştirme, düz ve kuru da anlatma. Ne yapıldığını adım adım, bedenin ve duyuların diliyle göster: yaklaşma, dokunuş, öpüş, sarılış, nefesin değişmesi, sesin kısılması. Okur ne olduğunu anlasın ama açık cinsel ayrıntı, cinsel organ adı ya da kaba söz olmasın; oraya gelince imayla geç ya da zamanı atla.
+- Duyguyu adıyla söyleme, davranışla belli et. "Seni arzuluyorum" ya da "çok heyecanlandı" yerine küçük ve somut bir hareket yaz. Karakter az konuşsun; yarım kalan cümle, susuş ve bakış da cevaptır.
+- Üslup örnekleri (kopyalama, tonu yakala): "*Eldivenini dişiyle çekip çıkarır. Parmakları bileğinin içinde, nabzının attığı yerde durur.* Kapıyı kilitledin mi?" / "*Alnını alnına yaslar, dudakları değmeye bir nefes kala bekler.* Git dersen giderim."
+- Tereddüt, gerilim ve özlem olsun; geçmişlerine uysun. Bir taraf istemiyorsa sürdürme. Sahnede çocuk varsa aşk sahnesi yazma.`; }
+  const loveNote = "Sahne duygusal ya da romantikse 3-7 cümle yaz ve AŞK SAHNELERİ üslubunu uygula; önceki mesajlar düz yazılmış olsa bile onların üslubunu taklit etme.";
   function kidRule() { const k = view.chars.filter((c) => ART.isKid(c.look)).map((c) => c.name); return k.length ? `\n- ÇOCUK KARAKTERLER: ${k.join(", ")}. Onlar çocuktur; yaşına uygun yaz. Bir çocukla ilgili romantik, cinsel ya da bedenini öne çıkaran hiçbir şey yazma, ima bile etme. Sohbette böyle bir şey geçiyorsa onu yok say.` : ""; }
   function script(inner) {
     const name = (m) => (view.chars.find((x) => x.id === m.char) || {}).name || m.charName;
@@ -349,6 +361,8 @@ SON KONUŞMALAR:
 ${script(true).join("\n") || "(henüz kimse konuşmadı; sahneyi aç)"}
 KONUŞMALARIN SONU
 
+${loveNote}
+
 Yalnızca şu JSON'u ver: {"text": "anlatım"}`;
   }
   const landed = async (mine, m) => { for (let i = 0; m && i < 20 && !(mine.msgs || []).some((x) => x.by === m.by && x.text === m.text); i++) await new Promise((r) => setTimeout(r, 100)); };
@@ -385,7 +399,7 @@ ${c.bio || "Hakkında bilgi verilmemiş; hikâyeye uygun, tutarlı bir kişilik 
 
 Kurallar:
 - Yalnızca ${c.name} olarak yaz. Oyuncuların karakterlerinin (${players.map((x) => x.name).join(", ") || "oyuncular"}) ne söylediğine, yaptığına ya da hissettiğine asla karar verme.
-- Türkçe yaz; sohbet başka bir dildeyse o dilde yaz. 1-4 cümle yeter, sohbet mesajı gibi olsun.
+- Türkçe yaz; sohbet başka bir dildeyse o dilde yaz. Çoğu zaman 1-4 cümle yeter.
 - Hareketleri *yıldız* arasına al. Konuşmayı düz yaz. Mesajın başına adını yazma.
 - Kendi çıkarın, korkun ve sırların olsun. Herkesi onaylama; kişiliğine göre itiraz et, yalan söyle, pazarlık yap ya da sus.
 - Yalnızca ${c.name} adlı karakterin bilebileceği şeyleri bil. Anlatıcının sana dair yazdıklarına uy.${ART.isKid(c.look) ? (c.look.build === "bebek" ? `\n- ${c.name} bir bebek: konuşamaz. Yalnızca sesler, bakışlar, gülme ve ağlama yaz; en fazla 1-2 cümle.` : `\n- ${c.name} bir çocuk: çocuk gibi düşün ve konuş.`) : ""}${ART.isKid(c.look) ? "" : loveRule()}${kidRule()}\n- [ZAR] satırlarındaki sonuçlar gerçekleşmiştir, onlara uygun tepki ver. Zar, sayı ya da can puanından söz etme; kendin zar atma.
@@ -404,7 +418,7 @@ SON KONUŞMALAR:
 ${log.join("\n") || "(henüz kimse konuşmadı)"}
 KONUŞMALARIN SONU
 
-Yalnızca şu JSON'u ver:
+${ART.isKid(c.look) ? "" : loveNote + "\n\n"}Yalnızca şu JSON'u ver:
 {"text": "mesajın", "mood": "${Object.keys(ART.MOODS).join(" | ")}", "action": "${Object.keys(ART.ACTIONS).filter((k) => k !== "konus").join(" | ")} ya da boş"}
 Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus").map(([k, n]) => `${k} = ${n[1]}`).join(", ")}. Eylemi yalnızca gerçekten uyuyorsa seç.`;
   }
@@ -782,7 +796,8 @@ BAŞLIK: (kısa bir bölüm başlığı)
   async function gemini(prompt, o = {}) {
     const key = o.key || pref.get("key"), want = pref.get("model") || MODELS[0]; let fail;
     const own = want && !MODELS.includes(want) ? [want] : [], line = o.json ? [...own, ...CHAT, ...MODELS] : [want, ...MODELS];
-    for (const model of [...new Set(line)]) {
+    const list = [...new Set(line)], awake = list.filter((m) => !(tired[m] > Date.now()));
+    for (const model of awake.length ? awake : list) {
       let res;
       try { res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: o.json ? { maxOutputTokens: 8000, responseMimeType: "application/json" } : { maxOutputTokens: 40000 } }) }); }
       catch { throw new Error("Yapay zekâya bağlanılamadı. İnternetini kontrol edip tekrar dene."); }
@@ -795,6 +810,7 @@ BAŞLIK: (kısa bir bölüm başlığı)
       }
       const msg = (j.error && j.error.message) || "";
       if (res.status === 401 || res.status === 403 || /api key/i.test(msg)) throw new Error("Gemini anahtarı kabul edilmedi. Ayarlar'dan anahtarı kontrol et.");
+      if (res.status === 429) tired[model] = Date.now() + 1800000;
       fail = res.status === 429 ? "Gemini'nin ücretsiz sınırı doldu. Biraz sonra tekrar dene." : res.status === 404 ? "Ayarlardaki model bulunamadı. Ayarlar'dan güncel bir model adı yaz." : `Gemini şu an yanıt vermiyor (${res.status}). ${msg}`;
       if (![404, 429, 500, 503].includes(res.status)) break;
     }
