@@ -164,7 +164,7 @@
 
   /* ---------- Hikâye ---------- */
   function openStory(sid) {
-    view = { sid, limit: PAGE, chars: [], scenes: [], msgs: null, chapters: [], voice: pref.get("voice-" + sid), mood: "sakin", page: null, seenTyping: false, fx: {}, action: "", typN: {}, busy: {}, rolled: {} };
+    view = { sid, limit: PAGE, chars: [], scenes: [], msgs: null, chapters: [], voice: pref.get("voice-" + sid), mood: "sakin", page: null, seenTyping: false, fx: {}, action: "", typN: {}, busy: {}, rolled: {}, liveId: {}, liveMood: {}, show: "" };
     app.innerHTML = `<p class="loading">Hikâye açılıyor…</p>`;
     const p = `stories/${sid}/`, mine = view;
     const w = (path, o, cb) => unsubs.push(store.watch(p + path, o, (r) => { if (view === mine) cb(r); }, (e) => toast(explain(e))));
@@ -175,6 +175,7 @@
       r.filter((x) => x.id !== user.uid).forEach((o) => {
         if (view.seenTyping && o.n && o.n !== view.typN[o.id]) { view.typing = o.name; drawTyping(); clearTimeout(view.typT); view.typT = setTimeout(() => { if (view === mine) { view.typing = ""; drawTyping(); } }, o.id === "npc" ? 20000 : 6000); }
         view.typN[o.id] = o.n;
+        const e = o.live; if (e && e.id !== view.liveId[o.id]) { view.liveId[o.id] = e.id; if (view.seenTyping) liveEmote(e); }
       });
       view.seenTyping = true;
     });
@@ -194,8 +195,16 @@
     }, (e) => toast(explain(e)));
     unsubs.push(logUnsub);
   }
-  function perform(m) { if (view.fx[m.char] && view.fx[m.char].id === m.id) return; const t = Date.now(), len = Math.min(7000, 1300 + m.text.length * 45), a = ART.ACTIONS[m.action]; view.fx[m.char] = { id: m.id, start: t, until: t + (a ? (a[2] ? Infinity : 4500) : len), action: a ? m.action : "konus" }; }
-  function acting(c, last) { if (c.hp === 0) return ["biat", 1]; const f = view.fx[c.id]; if (f) { if (Date.now() < f.until) return [f.action, f.start]; return ["", 0]; } const a = last && ART.ACTIONS[last.action]; return a && a[2] ? [last.action, 1] : ["", 0]; }
+  // Eylem ya da ifadeye dokununca mesaj beklemeden partnerin sahnesinde de görünür
+  function sendLive(char, mood, action) { store.set(`stories/${view.sid}/typing`, user.uid, { live: { id: Date.now() + "-" + Math.random().toString(36).slice(2, 6), char, mood, action: action || "" }, name: user.name, createdAt: 1 }).catch((x) => toast("Eylem gönderilemedi. " + explain(x))); }
+  function liveEmote(e) {
+    const c = view.chars.find((x) => x.id === e.char), a = ART.ACTIONS[e.action], mine = view; if (!c || c.owner === user.uid) return;
+    view.show = c.id; if (ART.MOODS[e.mood]) view.liveMood[c.id] = e.mood;
+    if (a && canDo(c.look, e.action)) { view.fx[c.id] = { start: 0, len: 6000, until: Infinity, action: e.action }; view.emote = `${c.name} ${a[1]}`; clearTimeout(view.emT); view.emT = setTimeout(() => { if (view === mine) { view.emote = ""; drawTyping(); } }, 6000); }
+    if (view.tab === "sohbet") { drawTyping(); drawStage(); }
+  }
+  function perform(m) { if (m.by !== user.uid) view.show = ""; delete view.liveMood[m.char]; if (view.fx[m.char] && view.fx[m.char].id === m.id) return; const t = Date.now(), len = Math.min(7000, 1300 + m.text.length * 45), a = ART.ACTIONS[m.action]; view.fx[m.char] = a ? { id: m.id, start: 0, len: a[2] ? Infinity : 4500, until: Infinity, action: m.action } : { id: m.id, start: t, until: t + len, action: "konus" }; }
+  function acting(c, last) { if (c.hp === 0) return ["biat", 1]; const f = view.fx[c.id]; if (f) { if (!f.start && !document.hidden) { f.start = Date.now(); f.until = f.start + f.len; } if (Date.now() < f.until) return [f.action, f.start]; return ["", 0]; } const a = last && ART.ACTIONS[last.action]; return a && a[2] ? [last.action, 1] : ["", 0]; }
   function title() { if (view.story) document.title = (view.unread ? `(${view.unread}) ` : "") + view.story.title; }
   document.addEventListener("visibilitychange", () => { if (!document.hidden && view.unread) { view.unread = 0; title(); } });
 
@@ -357,10 +366,10 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     $$("[data-npc]", np).forEach((b) => (b.onclick = () => (pref.get("key") ? askNpcs([b.dataset.npc], null, true) : needKey())));
     const ac = $(".acts"); ac.hidden = !v.id;
     ac.innerHTML = `<span>Eylem</span><button type="button" class="flip" data-row="${ns.length ? "npc" : "ifade"}">${ns.length ? "NPC ›" : "‹ İfade"}</button>` + Object.entries(ART.ACTIONS).filter(([k]) => canDo(v.look, k)).map(([k, n]) => `<button type="button" data-a="${k}" aria-pressed="${k === view.action}">${n[0]}</button>`).join("");
-    $$("[data-a]", ac).forEach((b) => (b.onclick = () => { view.action = view.action === b.dataset.a ? "" : b.dataset.a; $$("[data-a]", ac).forEach((x) => x.setAttribute("aria-pressed", x.dataset.a === view.action)); if (view.action) view.fx[v.id] = { start: Date.now(), until: Date.now() + 5000, action: view.action }; }));
+    $$("[data-a]", ac).forEach((b) => (b.onclick = () => { view.action = view.action === b.dataset.a ? "" : b.dataset.a; $$("[data-a]", ac).forEach((x) => x.setAttribute("aria-pressed", x.dataset.a === view.action)); if (view.action) { view.fx[v.id] = { start: Date.now(), until: Date.now() + 6000, action: view.action }; sendLive(v.id, view.mood, view.action); } }));
     const mo = $(".moods"); mo.hidden = !v.id || !!v.image;
     mo.innerHTML = `<span>İfade</span><button type="button" class="flip" data-row="eylem">Eylem ›</button>` + Object.entries(ART.MOODS).map(([k, n]) => `<button type="button" data-m="${k}" aria-pressed="${k === view.mood}">${n}</button>`).join("");
-    $$("[data-m]", mo).forEach((b) => (b.onclick = () => { view.mood = b.dataset.m; $$("[data-m]", mo).forEach((x) => x.setAttribute("aria-pressed", x === b)); const fi = $("[aria-pressed=true] img", el); if (fi) fi.src = face(v, view.mood); drawStage(); }));
+    $$("[data-m]", mo).forEach((b) => (b.onclick = () => { view.mood = b.dataset.m; $$("[data-m]", mo).forEach((x) => x.setAttribute("aria-pressed", x === b)); const fi = $("[aria-pressed=true] img", el); if (fi) fi.src = face(v, view.mood); drawStage(); sendLive(v.id, view.mood); }));
     // Kısa telefon ekranında ifade ve eylem tek satırı paylaşır
     const box = $(".composer"), row = (r) => { view.row = r; box.dataset.row = r === "ifade" && mo.hidden ? (ac.hidden ? "npc" : "eylem") : r === "eylem" && ac.hidden ? "npc" : r === "npc" && np.hidden ? "ifade" : r; }; row(view.row || "ifade"); $$("[data-row]", box).forEach((b) => (b.onclick = () => row(b.dataset.row)));
     ac.classList.toggle("only", mo.hidden && np.hidden); np.classList.toggle("only", mo.hidden && ac.hidden);
@@ -378,7 +387,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     const lastOf = (f) => [...ics].reverse().find(f);
     const other = lastOf((m) => m.by !== user.uid && view.chars.some((c) => c.id === m.char)), v = currentVoice();
     const me = v.id ? v : view.chars.find((c) => c.id === (lastOf((m) => m.by === user.uid) || {}).char) || myChars()[0];
-    const them = other ? view.chars.find((c) => c.id === other.char) : view.chars.find((c) => c.owner !== user.uid && c.owner !== "npc");
+    const shown = view.show && view.chars.find((c) => c.id === view.show), them = shown ? shown : other ? view.chars.find((c) => c.id === other.char) : view.chars.find((c) => c.owner !== user.uid && c.owner !== "npc");
     const slot = (q, c, m, on) => {
       const el = $(q), key = c ? c.id + (c.image ? c.image.length : "") + c.name + c.nation : ""; el._c = c; el._m = m; el.classList.toggle("speaking", !!on);
       if (el._h === key) return; el._h = key;
@@ -386,17 +395,17 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
       const cap = `<figcaption>${badge(c.nation, 22)}<b>${esc(c.name)}</b><i class="hp" hidden><u></u></i></figcaption>`;
       if (isImg(c.image)) { el.innerHTML = `<img class="own ${c.cutout ? "" : "framed"}" alt="" src="${c.image}">${cap}`; return; }
       el.innerHTML = `<canvas></canvas><img class="mug px" alt="">${cap}`; sizeActors(); const mug = $(".mug", el);
-      animate($("canvas", el), () => { const k = el._c, l = el._m, [a, t] = acting(k, l), mood = k.owner === user.uid && currentVoice().id === k.id ? view.mood : (l && l.mood) || "sakin"; if (mug._m !== mood || mug._k !== k) { mug._m = mood; mug._k = k; mug.src = portrait(k, mood); } return [full(k), mood, a, t]; });
+      animate($("canvas", el), () => { const k = el._c, l = el._m, [a, t] = acting(k, l), mood = k.owner === user.uid && currentVoice().id === k.id ? view.mood : view.liveMood[k.id] || (l && l.mood) || "sakin"; if (mug._m !== mood || mug._k !== k) { mug._m = mood; mug._k = k; mug.src = portrait(k, mood); } return [full(k), mood, a, t]; });
     };
     const mineLast = me && lastOf((m) => m.char === me.id);
-    slot(".actor-slot.l", them, them && lastOf((m) => m.char === them.id), !last || last.by !== user.uid);
+    slot(".actor-slot.l", them, them && lastOf((m) => m.char === them.id), !last || last.by !== user.uid || !!shown);
     slot(".actor-slot.r", me, mineLast, !last || last.by === user.uid);
     [[".actor-slot.l", them], [".actor-slot.r", me]].forEach(([q, c]) => { const i = $(q + " .hp"); if (!i || !c) return; i.hidden = c.hp == null; i.firstChild.style.width = Math.round((hpOf(c) / maxOf(c)) * 100) + "%"; i.title = `Can ${hpOf(c)}/${maxOf(c)}`; });
   }
   // Dar ekranda karakter baştan ayağa sığar: diz çökünce ya da eli kalkınca da görünür
   function sizeActors() { const dpr = devicePixelRatio || 1; $$(".actor-slot canvas").forEach((c) => { const el = c.parentNode, wide = innerWidth > 1100, k = wide ? Math.max(2, Math.min(6, Math.floor(el.clientHeight / ART.H), Math.round(el.clientWidth / 74))) : Math.max(0.75, Math.floor(((el.clientHeight - 34) / 164) * dpr) / dpr); c.style.width = ART.W * k + "px"; c.style.height = ART.H * k + "px"; }); }
   window.addEventListener("resize", sizeActors);
-  function drawTyping() { const t = $(".typing"); if (t) t.innerHTML = view.typing ? `<span>${esc(view.typing)} yazıyor…</span>` : ""; }
+  function drawTyping() { const t = $(".typing"); if (t) t.innerHTML = view.emote ? `<span>${esc(view.emote)}</span>` : view.typing ? `<span>${esc(view.typing)} yazıyor…</span>` : ""; }
 
   function drawLog() {
     const log = $(".log"); if (!log || !view.msgs) return;
