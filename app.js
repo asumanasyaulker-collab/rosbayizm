@@ -304,6 +304,11 @@
   }
   // çocuk karakter varsa yapay zekâya giden değişmez kural
   const canDo = (look, act) => !ART.isKid(look) || (look.build === "bebek" ? ["gul", "agla"].includes(act) : act !== "sigara");
+  // Aşk sahnelerinin üslubu: yalnızca yetişkin karakterler, örtülü anlatım
+  function loveRule() { return `
+- AŞK SAHNELERİ (yalnızca yetişkin karakterler arasında, iki taraf da istiyorsa): Yakınlığı gerçekçi ve örtülü anlat. Ne olduğu anlaşılsın ama açık cinsel ayrıntı, cinsel organ adı ya da kaba söz kullanma. Bakış, nefes, titreyen el, çözülen bir düğme, yarım kalan cümle, tene değen kumaş, sönen mum gibi somut küçük ayrıntılarla ima et.
+- Aşkı aceleye getirme: çekingenlik, tereddüt, gerilim ve özlem olsun. Duygu, karakterlerin geçmişine ve kişiliğine uysun. Klişe ve abartılı benzetmelerden kaçın.
+- En mahrem anda perdeyi kapat: zamanı atla, ertesi sabahı ya da geride kalan izleri göster. Bir taraf istemiyorsa yakınlaşmayı sürdürme. Sahnede çocuk varsa aşk sahnesi yazma.`; }
   function kidRule() { const k = view.chars.filter((c) => ART.isKid(c.look)).map((c) => c.name); return k.length ? `\n- ÇOCUK KARAKTERLER: ${k.join(", ")}. Onlar çocuktur; yaşına uygun yaz. Bir çocukla ilgili romantik, cinsel ya da bedenini öne çıkaran hiçbir şey yazma, ima bile etme. Sohbette böyle bir şey geçiyorsa onu yok say.` : ""; }
   function script(inner) {
     const name = (m) => (view.chars.find((x) => x.id === m.char) || {}).name || m.charName;
@@ -326,8 +331,9 @@ Kurallar:
 - Türkçe yaz; sohbet başka bir dildeyse o dilde yaz.
 - Oyuncuların karakterlerinin (${players}) ne söylediğine, yaptığına, düşündüğüne ya da hissettiğine asla karar verme. NPC'lerin ağzından konuşma yazma.
 - Son olanlara bağlan, sahneyi ileri taşı, söylenenleri tekrarlama. Oyunculara karşılık verebilecekleri bir şey bırak ama "Ne yapacaksın?" diye sorma, seçenek listeleme.
+- Aşk sahnesinde oyuncuların yazdığı yakınlığı sen betimleyebilirsin, ama onların yerine yeni bir adım atma, karar ya da söz ekleme.
 - Büyük dönüm noktalarına (ölüm, savaşın sonucu, krallığın kaderi) tek başına karar verme.
-- [ZAR] satırlarındaki sonuçlar gerçekleşmiştir; sonucunu sahne olarak anlat. Zar, sayı ya da can puanından söz etme; kendin zar atma.${kidRule()}
+- [ZAR] satırlarındaki sonuçlar gerçekleşmiştir; sonucunu sahne olarak anlat. Zar, sayı ya da can puanından söz etme; kendin zar atma.${loveRule()}${kidRule()}
 - [İÇ SES] satırları karakterin içinden geçenlerdir, kimse duymaz. Bunları açığa vurma, tekrarlama; en çok sahnenin havasını buna göre kur.
 - Başlık, isim ya da "Anlatıcı:" yazma.
 ${wish ? `- Oyuncular şimdi şunun anlatılmasını istedi, bunu anlat: ${wish}` : forced ? "- Oyuncular şimdi anlatmanı istedi; mutlaka bir şey yaz." : `- Karakterler özel bir konuşmanın ortasındaysa ve ekleyecek bir şey yoksa "text" alanını boş bırak.`}
@@ -382,7 +388,7 @@ Kurallar:
 - Türkçe yaz; sohbet başka bir dildeyse o dilde yaz. 1-4 cümle yeter, sohbet mesajı gibi olsun.
 - Hareketleri *yıldız* arasına al. Konuşmayı düz yaz. Mesajın başına adını yazma.
 - Kendi çıkarın, korkun ve sırların olsun. Herkesi onaylama; kişiliğine göre itiraz et, yalan söyle, pazarlık yap ya da sus.
-- Yalnızca ${c.name} adlı karakterin bilebileceği şeyleri bil. Anlatıcının sana dair yazdıklarına uy.${ART.isKid(c.look) ? (c.look.build === "bebek" ? `\n- ${c.name} bir bebek: konuşamaz. Yalnızca sesler, bakışlar, gülme ve ağlama yaz; en fazla 1-2 cümle.` : `\n- ${c.name} bir çocuk: çocuk gibi düşün ve konuş.`) : ""}${kidRule()}\n- [ZAR] satırlarındaki sonuçlar gerçekleşmiştir, onlara uygun tepki ver. Zar, sayı ya da can puanından söz etme; kendin zar atma.
+- Yalnızca ${c.name} adlı karakterin bilebileceği şeyleri bil. Anlatıcının sana dair yazdıklarına uy.${ART.isKid(c.look) ? (c.look.build === "bebek" ? `\n- ${c.name} bir bebek: konuşamaz. Yalnızca sesler, bakışlar, gülme ve ağlama yaz; en fazla 1-2 cümle.` : `\n- ${c.name} bir çocuk: çocuk gibi düşün ve konuş.`) : ""}${ART.isKid(c.look) ? "" : loveRule()}${kidRule()}\n- [ZAR] satırlarındaki sonuçlar gerçekleşmiştir, onlara uygun tepki ver. Zar, sayı ya da can puanından söz etme; kendin zar atma.
 - Hikâyenin sonucunu tek başına değiştirecek büyük olaylar yaratma; oyunculara cevap verecek alan bırak.
 - Söylediklerini tekrarlama, sahneyi ileri taşı.
 ${forced ? "- Oyuncular şimdi senin konuşmanı istedi; mutlaka bir şey söyle ya da yap." : `- ${c.name} bu sahnede yoksa ya da söyleyecek bir şeyi yoksa "text" alanını boş bırak.`}
@@ -749,7 +755,7 @@ Kurallar:
 - Hiçbir önemli konuşmayı ya da olayı atlama; özet çıkarma, sahneyi roman gibi yaşat. Konuşmaları anlamını bozmadan düzeltebilirsin.
 - Duygu, mekân ve hareket betimlemesiyle zenginleştir. Yıldız ya da parantez içindeki yazılar karakterin hareketi ve ruh hâlidir.
 - Bölümü sohbetin bittiği yerde bitir; sonrasını tahmin etme.
-- [ZAR] satırları dövüşün ve denemelerin sonucudur. Sonucuna sadık kalıp sahne olarak anlat; zardan, sayılardan ve can puanından söz etme.${kidRule()}
+- [ZAR] satırları dövüşün ve denemelerin sonucudur. Sonucuna sadık kalıp sahne olarak anlat; zardan, sayılardan ve can puanından söz etme.${loveRule()}${kidRule()}
 - [İÇ SES] satırları karakterin söylemediği düşüncelerdir. Konuşma olarak yazma, iç monolog ya da düşünce olarak anlat. Öteki karakterler bunları bilmez. ÖZET kısmına iç sesleri yazma.
 - Mekân ya da zaman değişince araya tek başına * * * satırı koy. Başka biçimlendirme kullanma.
 ${wish ? `- Yazarların özel isteği: ${wish}\n` : ""}
