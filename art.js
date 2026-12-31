@@ -8,7 +8,7 @@
   const safe = (c, d) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : d);
 
   const OPTIONS = {
-    build: { ince: "Kadın, ince", kadin: "Kadın, güçlü", genis: "Erkek", kasli: "Erkek, kaslı" },
+    build: { ince: "Kadın, ince", kadin: "Kadın, güçlü", genis: "Erkek", kasli: "Erkek, kaslı", kiz: "Kız çocuk", oglan: "Erkek çocuk", bebek: "Bebek" },
     height: { kisa: "Kısa", orta: "Orta", uzun: "Uzun", dev: "Çok uzun" },
     hair: { kisa: "Kısa", daginik: "Dağınık", yele: "Yele", kut: "Küt", bukle: "Uzun bukleli", savrulan: "Savrulan", uzun: "Uzun düz", dalgali: "Uzun dalgalı", topuz: "Topuz", orgu: "Örgü", kuyruk: "At kuyruğu", kel: "Saçsız" },
     bangs: { var: "Kâkül", yan: "Yana düşen", yok: "Alın açık" },
@@ -27,7 +27,7 @@
     cloak: { yok: "Yok", uzun: "Uzun pelerin", yaka: "Dik yakalı", yirtik: "Yırtık pelerin", kisa: "Omuz pelerini", kapuson: "Kapüşonlu", palto: "Uzun palto", sal: "Çöl atkısı", gocebe: "Kat kat şal, yırtık pelerin", salli: "Kat kat şal, uzun pelerin", dantel: "Dantel şal", tul: "Baştan örten tül", duvakli: "Baştan yere tül duvak", pullu: "Başlıklı, pullu sert pelerin", cingirak: "Çıngıraklı yaka", kukuleta: "Çıngıraklı kukuleta" },
     shoulder: { yok: "Yok", celik: "Çelik", tek: "Tek omuz zırhı", dikenli: "Dikenli", kurk: "Kürk" },
     belt: { yok: "Yok", deri: "Deri kemer", capraz: "Çapraz kemer", isleme: "İşlemeli kuşak", kat: "Üst üste kemer ve keseler" },
-    item: { yok: "Yok", kilic: "Büyük kılıç", hancer: "Hançer", balta: "Balta", tirpan: "Tırpan", asa: "Asa", baston: "Baston", yay: "Yay", kitap: "Kitap", kalkan: "Kılıç ve kalkan", satir: "Dev satır", kadeh: "Kadeh", mizrak: "Mızrak", kukla: "Soytarı asası" },
+    item: { yok: "Yok", kilic: "Büyük kılıç", hancer: "Hançer", balta: "Balta", tirpan: "Tırpan", asa: "Asa", baston: "Baston", yay: "Yay", kitap: "Kitap", kalkan: "Kılıç ve kalkan", satir: "Dev satır", kadeh: "Kadeh", mizrak: "Mızrak", kukla: "Soytarı asası", bebek: "Kucağında bebek" },
     extras: { cil: "Çil", ben: "Ben", kirisik: "Yaş çizgileri", demirtac: "Demir taç", altintac: "Altın taç", duvak: "Duvak", hale: "Hale", islem: "Kenar işlemesi", pece: "Peçe", kupe: "Küpe", kolye: "Üçgen kolye", yara: "Yara izi", dovme: "Yüz dövmesi", elf: "Sivri kulak", boynuz: "Boynuz", sapka: "Geniş kenarlı şapka", kanat: "Kanatlar", bant: "Göz bandı", isilti: "Işıyan gözler", tasma: "Kadife gerdanlık", gul: "Kırmızı gül", hotoz: "Çatal hotoz ve dantel duvak", zincir: "Altın zincirler", boncuk: "Boncuk yüz tülü", kulah: "Çıngıraklı külah", sarik: "Taşlı sarık", gozyasi: "Siyah gözyaşı makyajı" }
   };
   const LABELS = { eyes: "Göz şekli", brow: "Kaş", nose: "Burun", lips: "Dudak", lipColor: "Dudak rengi", jaw: "Yüz şekli", pose: "Duruş", iz: "Yüzdeki izler", build: "Beden", height: "Boy", feet: "Ayaklar", hair: "Saç", bangs: "Kâkül", beard: "Sakal", top: "Üst", sleeve: "Kollar", hands: "Eller", bottom: "Alt", cloak: "Pelerin", shoulder: "Omuzluk", belt: "Kemer", item: "Eldeki eşya", extras: "Aksesuarlar", skin: "Ten", hairColor: "Saç rengi", eyeColor: "Göz rengi", topColor: "Üst rengi", bottomColor: "Alt rengi", cloakColor: "Pelerin rengi", liningColor: "Astar rengi", metalColor: "Metal ve işleme", bootColor: "Deri ve çizme" };
@@ -60,6 +60,11 @@
     vezir: ["Karanlık vezir", { height: "dev", hair: "kel", beard: "uzun", top: "kaftan", topColor: "#24232c", cloak: "yaka", liningColor: "#8c2326", metalColor: "#c39b4e", item: "kitap", hands: "eldiven", extras: ["islem", "dovme"] }],
     savasci: ["Savaşçı", { build: "kasli", height: "dev", hair: "yele", hairColor: "#7a2723", beard: "uzun", top: "ciplak", sleeve: "ciplak", hands: "kurk", bottom: "salvar", bottomColor: "#3a3433", cloak: "yok", shoulder: "kurk", cloakColor: "#3a3433", bootColor: "#4a3226", item: "balta", extras: ["yara"] }]
   };
+  // Çocuk karakterlerde kullanılabilecekler. Listede olmayan parça kendiliğinden sade karşılığına döner; bu kural kapatılamaz
+  const isKid = (l) => !!l && ["kiz", "oglan", "bebek"].includes(l.build);
+  const KID = { top: ["gomlek", "ceket", "kravat", "kaftan", "sarinma", "yelek", "kayisli", "onluk", "robali", "alacali", "zirh"], sleeve: ["dar", "kabarik", "genis", "sivali", "zirhli", "balon", "islemeli"], bottom: ["pantolon", "salvar", "bol", "etek", "balon", "zirhli"], beard: ["yok"], lips: ["normal"], lipColor: [""], eyes: ["normal", "iri", "cekik"], brow: ["normal", "yay", "kalin"], jaw: ["normal", "ince", "genis"], item: ["yok", "kilic", "yay", "kitap", "kalkan", "asa", "kukla"], extras: ["cil", "ben", "yara", "elf", "boynuz", "isilti", "demirtac", "altintac", "duvak", "hale", "islem", "kupe", "kolye", "sapka", "kanat", "bant", "gul", "kulah", "sarik", "gozyasi"] };
+  const allowed = (look, key, v) => !isKid(look) || !KID[key] || KID[key].includes(v);
+  function kidSafe(l) { if (!isKid(l)) return l; const r = { ...l }; Object.keys(KID).forEach((q) => { if (q === "extras") r.extras = (l.extras || []).filter((e) => KID.extras.includes(e)); else if (!KID[q].includes(l[q])) r[q] = q === "bottom" ? (l.build === "kiz" && l.bottom !== "sade" ? "etek" : "pantolon") : KID[q][0]; }); return r; }
   // Ülke kıyafetleri: yalnızca giysiyi değiştirir, yüz ve beden aynı kalır. "k" kadın bedeninde değişenler
   const CLASSES = { muhafiz: "Muhafız", soylu: "Soylu", halk: "Halk", saray: "Saray soytarısı", gezgin: "Gezgin soytarı" };
   const OUTFITS = {
@@ -105,22 +110,23 @@
   };
   const FARK = {
     ira: {
-      muhafiz: { k: { bottom: "desenli", bottomColor: "#262a44" } },
+      muhafiz: { k: { bottom: "zirhli", shoulder: "tek", belt: "isleme" } },
       soylu: { e: { top: "ceket", topColor: "#1d4450", sleeve: "dar", hands: "eldiven", cloak: "yaka", cloakColor: "#25233c", liningColor: "#3a93a0", belt: "isleme", metalColor: "#8fb4cc", extras: ["islem"] } },
       halk: { e: { top: "gomlek", topColor: "#3f5468", sleeve: "sivali", cloak: "sal", cloakColor: "#2f6f7c" } }
     },
-    superbia: { muhafiz: { k: { bottom: "kuyruklu", bottomColor: "#5f6630", cloak: "duvakli", cloakColor: "#a9a468" } }, halk: { e: { top: "yelek", topColor: "#8f8c62", sleeve: "sivali", bootColor: "#54502c" } } },
+    superbia: { muhafiz: { k: { bottom: "zirhli", cloak: "duvakli", cloakColor: "#a9a468" } }, halk: { e: { top: "yelek", topColor: "#8f8c62", sleeve: "sivali", bootColor: "#54502c" } } },
     avaritia: {
-      muhafiz: { k: { bottom: "sutun", bottomColor: "#3a304d" } },
+      muhafiz: { k: { bottom: "zirhli", shoulder: "tek", item: "hancer", belt: "kat" } },
       soylu: { e: { cloak: "yaka", cloakColor: "#33294a", liningColor: "#6a4f98", belt: "isleme", item: "baston", hands: "eldiven", extras: ["islem"] } },
       halk: { e: { cloak: "sal", cloakColor: "#4d3f66", sleeve: "sivali" }, k: { top: "sarinma" } }
     },
     luxuria: {
+      muhafiz: { k: { top: "kayisli", topColor: "#7a1626", bottom: "pantolon", bottomColor: "#26181f" } },
       soylu: { e: { top: "ceket", topColor: "#ae1f35", sleeve: "dar", hands: "eldiven", cloak: "palto", cloakColor: "#5c0f20", liningColor: "#26121a", belt: "capraz", metalColor: "#c9a86a", extras: ["gul"] } },
       halk: { e: { top: "yelek", topColor: "#a8606a", bootColor: "#5a2c30" } }
     },
     invidia: {
-      muhafiz: { e: { cloak: "kisa", cloakColor: "#a97f2e", extras: ["sarik"], shoulder: "celik" }, k: { bottom: "etek", bottomColor: "#8a3f1c" } },
+      muhafiz: { e: { cloak: "kisa", cloakColor: "#a97f2e", extras: ["sarik"], shoulder: "celik" }, k: { bottom: "salvar", bottomColor: "#7a3b1c" } },
       soylu: { e: { top: "kaftan", topColor: "#b8722a", sleeve: "genis", bottom: "salvar", bottomColor: "#8a3f1c", feet: "cizme", cloak: "salli", cloakColor: "#c39a3a", extras: ["sarik", "islem"] } },
       halk: { e: { extras: ["sarik"], cloak: "yok", top: "gomlek" } }
     },
@@ -130,7 +136,7 @@
       halk: { e: { bottom: "salvar", bottomColor: "#6b5f54", sleeve: "sivali", feet: "cizme", cloak: "sal" } }
     },
     gula: {
-      muhafiz: { k: { top: "kayisli", bottom: "yirtmac", bottomColor: "#5a3c42" } },
+      muhafiz: { k: { top: "kayisli", bottom: "bol" } },
       soylu: { k: { sleeve: "kabarik", bottom: "katli", bottomColor: "#6b3f46" } }
     },
     ozel: { saray: { k: { bottom: "katli", bottomColor: "#b01c24" } }, gezgin: { k: { top: "korse", topColor: "#26262e", sleeve: "ciplak", bottom: "yirtmac", bottomColor: "#2b2a33" } } }
@@ -151,8 +157,9 @@
   // beden kadından erkeğe (ya da tersi) dönünce aynı takımın öbür kesimine geç; değiştirilmiş renkler kalır
   function recut(look, from, to) { for (const n in OUTFITS) for (const c in OUTFITS[n]) { const a = outfit(n, c, look, from), b = outfit(n, c, look, to); if (["top", "bottom", "cloak"].every((q) => a[q] === look[q]) && ["top", "bottom", "cloak"].some((q) => a[q] !== b[q])) { const r = { ...look }; Object.keys(OUTFITS[n][c].k).concat("extras").forEach((q) => { if (q === "extras") r.extras = b.extras; else if (!/Color$/.test(q) || a[q] === look[q]) r[q] = b[q]; }); return r; } } return look; }
   // kayıtlı eski erkek karakterleri yeni erkek kesimine geçir (kadın kesimini bilerek seçenlere dokunma)
-  function modern(look) { if (look && look.top === "zirh" && look.bottom === "dar" && look.cloak === "uzun") look = { ...look, bottom: "zirhli", ...(look.build === "ince" || look.build === "kadin" || look.cut === "kadin" ? {} : { cloak: "kapuson", extras: (look.extras || []).filter((q) => q !== "duvak") }) }; if (!look || look.cut === "kadin" || look.build === "ince" || look.build === "kadin") return look; const o = ESKI.find(([, , b]) => ["top", "bottom", "cloak"].every((q) => b[q] === look[q])); if (!o) return look; const [n, c, b] = o, y = outfit(n, c, look, "erkek"), r = { ...look }; Object.keys(b).forEach((q) => { if (q !== "extras" && (!/Color$/.test(q) || b[q] === look[q])) r[q] = y[q]; }); const old = b.extras || []; r.extras = [...new Set([...(look.extras || []).filter((q) => !old.includes(q)), ...y.extras])]; return r; }
-  function outfit(nation, cls, look, cut) { const { k, ...o } = OUTFITS[nation][cls], slim = cut ? cut === "kadin" : look.build === "ince" || look.build === "kadin", face = ["cil", "ben", "kirisik", "yara", "dovme", "elf", "boynuz", "kupe", "bant", "isilti", "kanat", "hale"]; return { ...look, extras: [...(look.extras || []).filter((q) => face.includes(q)), ...((slim && k && k.extras) || o.extras || [])], ...Object.fromEntries(Object.entries({ ...o, ...(slim ? k : {}) }).filter(([q]) => q !== "extras")) }; }
+  const ETEKLI = [["zirh", "desenli", "dantel", "zirhli"], ["zirh", "kuyruklu", "duvakli", "zirhli"], ["zirh", "sutun", "pullu", "zirhli"], ["korse", "katli", "kisa", "pantolon", "kayisli"], ["zirh", "etek", "tul", "salvar"], ["kayisli", "yirtmac", "gocebe", "bol"]]; // eski etekli kadın muhafızlar
+  function modern(look) { if (look && (look.g || isKid(look))) return look; const et = look && ETEKLI.find((q) => q[0] === look.top && q[1] === look.bottom && q[2] === look.cloak); if (et) look = { ...look, bottom: et[3], ...(et[4] ? { top: et[4] } : {}) }; if (look && look.top === "zirh" && look.bottom === "dar" && look.cloak === "uzun") look = { ...look, bottom: "zirhli", ...(look.build === "ince" || look.build === "kadin" || look.cut === "kadin" ? {} : { cloak: "kapuson", extras: (look.extras || []).filter((q) => q !== "duvak") }) }; if (!look || look.cut === "kadin" || look.build === "ince" || look.build === "kadin") return look; const o = ESKI.find(([, , b]) => ["top", "bottom", "cloak"].every((q) => b[q] === look[q])); if (!o) return look; const [n, c, b] = o, y = outfit(n, c, look, "erkek"), r = { ...look }; Object.keys(b).forEach((q) => { if (q !== "extras" && (!/Color$/.test(q) || b[q] === look[q])) r[q] = y[q]; }); const old = b.extras || []; r.extras = [...new Set([...(look.extras || []).filter((q) => !old.includes(q)), ...y.extras])]; return r; }
+  function outfit(nation, cls, look, cut) { const { k, ...o } = OUTFITS[nation][cls], slim = cut ? cut === "kadin" : ["ince", "kadin", "kiz"].includes(look.build), face = ["cil", "ben", "kirisik", "yara", "dovme", "elf", "boynuz", "kupe", "bant", "isilti", "kanat", "hale"]; return { ...look, extras: [...(look.extras || []).filter((q) => face.includes(q)), ...((slim && k && k.extras) || o.extras || [])], ...Object.fromEntries(Object.entries({ ...o, ...(slim ? k : {}) }).filter(([q]) => q !== "extras")) }; }
   Object.values(PRESETS).forEach((p) => (p[1] = { ...DEFAULT_LOOK, ...p[1] }));
 
   /* ---------- Yedi ülke ve ada: 11x11 piksel armalar ---------- */
@@ -243,16 +250,37 @@
   const FACE_M = [
     "....ssssssss....", "..ssssssssssss..", "..sssssssssssss.", ".dssssssssssssso", ".dssssssssssssso", ".dssssssssssssso", ".dssllllllllllso", ".dsllllllllllllo", ".dssLLLLLllLLLLo", ".dsslwPiwllwPiLo", ".ddslwjkwllwjko.", "..dsllrrlllrrllo", "..dslllllllllllo", "..dsslllllllrlo.", "..dsslllllllllo.", "..ddssllllllllo.", "..odddslsmmmlo..", "...odddsllnnlo..", "....oddddsllo...", ".....oodddslo...", "........oooo...."];
   const hidden = (k) => { const x = k.extras || [], h = k.hair; if (h === "kel") return h; if (k.cloak === "tul" || k.cloak === "pullu" || k.cloak === "kukuleta" || x.includes("kulah") || x.includes("sarik")) return "kisa"; return ["kapuson", "duvakli", "pullu"].includes(k.cloak) || x.includes("hotoz") || x.includes("duvak") ? { yele: "uzun", savrulan: "uzun", kuyruk: "uzun", bukle: "uzun", daginik: "kisa", topuz: "kisa" }[h] || h : h; };
+  // Kundakta bebek: (cx, cy) yüzün ortası, z büyüklük
+  function baby(k, cx, cy, z, m, F = {}) {
+    const oval = (x0, y0, rx, ry, a0 = 0, a1 = 6.283, n = 26) => { const p = []; for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n; p.push([cx + (x0 + Math.cos(a) * rx) * z, cy + (y0 + Math.sin(a) * ry) * z]); } return p; }, P = (pts) => pts.map(([a, b]) => [cx + a * z, cy + b * z]), skin = ramp(k.skin, 1), hr = hramp(k.hairColor), ey = ramp(k.eyeColor), bl = ramp(k.cloakColor), ink = "#1a1016", q = Math.max(1, Math.round(z)), dot = (a, b, w, h, c) => { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) put(Math.round(cx + a * z) + i, Math.round(cy + b * z) + j, c); };
+    part(P([[-13, 6], [13, 6], [17, 15], [16, 30], [0, 36], [-16, 30], [-17, 15]]), k.cloakColor, { fall: 0.6, tone: (a, b) => { const v = ((b - cy) / z - (a - cx) / z * 0.55) % 9; return Math.abs(v) < 1.1 ? -1.4 : 0.2; } });
+    part(oval(0, -1.6, 16, 16.6), k.cloakColor, { fall: 0.4, tone: (a, b) => (Math.hypot(a - cx, b - cy) / z > 13.6 ? 0.8 : -1) });
+    part(oval(0, 1, 11.6, 11.2), k.skin, { flat: 1, fall: 0, tone: (a, b) => ((a - cx) / z > 7 ? -0.5 : (b - cy) / z < -6 ? -0.6 : 0.8) });
+    part(P([[-7, -8], [-3, -10.4], [1, -9.6], [2.6, -12.4], [4.6, -10], [7, -8], [4, -6.4], [1.6, -4.6], [-1, -7], [-4, -5.6]]), hr, { flat: 1, tone: (a) => ((a & 1) ? 0.5 : -0.4) });
+    const shut = F.blink || m === "utangac" || m === "uzgun" || F.tear !== undefined, w = Math.round(2 * z), h = Math.round(3.6 * z);
+    [-6.4, 3.4].forEach((x) => { if (shut) { dot(x, 2.4, Math.round(3 * z), q, ink); return; } dot(x, 0, w + (z > 1.4 ? 1 : 0), h, ink); dot(x + 0.4, 1.9, w, Math.max(1, Math.round(1.2 * z)), ey[3]); dot(x, 0.2, q, q, "#ffffff"); });
+    [-8.6, 6.2].forEach((x) => dot(x, 4.6, Math.round(2.6 * z), q, mix(k.skin, "#e0505c", 0.34))); dot(-0.6, 4.2, q, q, skin[2]);
+    const cry = F.tear !== undefined || m === "uzgun", open = F.mouth || m === "saskin" || cry; if (open) { dot(-1.4, 6.6, Math.round(3 * z), Math.round(2.2 * z), "#5a1a22"); dot(-0.6, 8, q, q, "#c4606a"); } else if (m === "kizgin") { dot(-1.6, 7.4, Math.round(3.2 * z), q, "#8a4a48"); } else { dot(-2, 6.8, q, q, "#8a4a48"); dot(-1.2, 7.6, Math.round(2.4 * z), q, "#8a4a48"); dot(1.4, 6.8, q, q, "#8a4a48"); }
+    if (F.tear !== undefined) [-6, 6].forEach((x) => dot(x, 4 + (F.tear % 5), q, Math.round(1.6 * z), "#8fc0ee"));
+    part(oval(9, 15.4, 3.2, 2.8), k.skin, { flat: 1, tone: () => 0.6 }); part(P([[-3.6, 13], [3.6, 13], [4.4, 17], [-4.4, 17]]), k.liningColor, { flat: 1 }); dot(-0.6, 14.4, q, q, ramp(k.metalColor)[5]);
+  }
   function sprite(look, mood, F = {}) {
+    if (look && look.build === "bebek") {
+      const k = kidSafe({ ...DEFAULT_LOOK, ...look }); Object.keys(SWATCHES).forEach((q) => (k[q] = safe(k[q], DEFAULT_LOOK[q]))); G = new Array(W * H).fill(null); OY = 0; T0 = 0; ST = 1; MODE = 1; WIND = 0;
+      const wood = "#7a5638", back = [[25, 150], [30, 138], [82, 138], [87, 150]]; part(back, mix(wood, "#0b0812", 0.35)); baby(k, CX, 141 - (F.bob ? 1 : 0), 1, MOODS[mood] ? mood : "sakin", F);
+      part([[22, 160], [90, 160], [84, 184], [28, 184]], wood, { fall: 0.5, tone: (a, b) => ((((a >> 2) + (b >> 2)) & 1) ? 0.6 : -0.7) - ((b & 3) === 0 ? 0.8 : 0) }); part([[19, 156], [93, 156], [93, 162], [19, 162]], wood, { flat: 1, tone: (a) => ((a % 5) < 2 ? 1 : -0.4) });
+      part([[30, 157], [44, 156], [41, 170], [36, 173], [31, 168]], k.cloakColor, { tone: (a, b) => (b > 167 ? -0.8 : 0.4) }); line(31, 168, 41, 169, ramp(k.liningColor)[4]);
+      const g0 = (a, y) => (a >= 0 && y >= 0 && a < W && y < H ? G[y * W + a] : null), o = G.slice(); for (let y = 0; y < H; y++) for (let a = 0; a < W; a++) if (!G[y * W + a]) { const n = g0(a - 1, y) || g0(a + 1, y) || g0(a, y - 1) || g0(a, y + 1); if (n) o[y * W + a] = mix(n, "#070508", 0.8); } WIND = 1; return (G = o);
+    }
     OY = 0; const headY = (F.head || 0) + 4, free = F.hand, both = F.both, kneel = F.kneel;
-    const k = { ...DEFAULT_LOOK, ...(look || {}) }; Object.keys(SWATCHES).forEach((q) => (k[q] = safe(k[q], DEFAULT_LOOK[q])));
+    const k = kidSafe({ ...DEFAULT_LOOK, ...(look || {}) }), kid = isKid(k); Object.keys(SWATCHES).forEach((q) => (k[q] = safe(k[q], DEFAULT_LOOK[q])));
     G = new Array(W * H).fill(null);
-    ST = { kisa: 0.82, orta: 0.9, uzun: 0.98, dev: 1.08 }[k.height] || 0.9; T0 = 0; T0 = Math.round(GROUND - YM(154)); MODE = 0;
+    ST = (kid ? { kisa: 0.44, orta: 0.52, uzun: 0.6, dev: 0.66 }[k.height] : { kisa: 0.82, orta: 0.9, uzun: 0.98, dev: 1.08 }[k.height]) || 0.9; T0 = 0; T0 = Math.round(GROUND - YM(154)); MODE = 0;
     const x = new Set(k.extras || []), strong = k.build === "kadin", slim = k.build === "ince" || strong, big = k.build === "kasli";
-    const s = strong ? 12.2 : slim ? 10.4 : big ? 18.6 : 15.2, wa = strong ? 6.6 : slim ? 5.4 : big ? 11 : 9, hp = strong ? 11.6 : slim ? 10.4 : big ? 11.4 : 10;
+    const s = kid ? 9 : strong ? 12.2 : slim ? 10.4 : big ? 18.6 : 15.2, wa = kid ? 7 : strong ? 6.6 : slim ? 5.4 : big ? 11 : 9, hp = kid ? 7.8 : strong ? 11.6 : slim ? 10.4 : big ? 11.4 : 10;
     SH = s; const skin = ramp(k.skin, 1), metal = ramp(k.metalColor), lea = k.bootColor, armor = lum(k.metalColor) > 0.5 && rgb(k.metalColor)[2] < 110 ? "#646674" : k.metalColor;
     const gold = metal, trim = x.has("islem"), T = k.topColor, B = k.bottomColor, C = k.cloakColor, coat = k.cloak === "palto";
-    const ink = "#0b0812"; if (kneel || (free && k.item === "kalkan")) k.item = "yok";
+    const ink = "#0b0812"; if (kneel || (free && ["kalkan", "bebek"].includes(k.item))) k.item = "yok"; const hold = k.item === "bebek";
 
     const bell = (d, y, r = 2) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) if (a * a + b * b <= r * r + 1) put(CX + d + a, y + b, a * a + b * b > r * r - 1 && (a > 0 || b > 0) ? metal[2] : a + b < -1 ? metal[5] : metal[4]); if (r > 1) { for (let a = -r; a <= r; a++) put(CX + d + a, y, metal[a < 0 ? 3 : 1]); put(CX + d, y + 1, ink); } else put(CX + d, y + 1, ink); };
     /* arka: hale, silah gövdesi, pelerin */
@@ -298,7 +326,7 @@
       const zb = k.bottom === "zirhli", nude = k.feet === "yalin", bt = zb ? armor : nude ? k.skin : lea, legTone = (f) => (a, b, u) => (sal || bol || balloon ? fold(4)(a, b, u, 0.7) : 0) + (Math.abs(b - 112) < 3 ? 0.6 : 0) + (b > 115 && b < 119 ? -0.8 : 0) + (f > 0 ? -0.55 : 0.1) + (b < 92 ? -0.5 : 0) + (zb && (b === 100 || b === 108 || b === 122) ? -2 : 0), bootTone = (f) => (a, b) => (nude ? 0 : ((strap ? [127, 131, 135, 139, 143] : [124, 139]).includes(b) ? -1.6 : strap && [128, 136, 144].includes(b) ? 1 : 0) + (b < 123 ? 0.7 : 0)) + (f > 0 ? -0.7 : 0);
       const cuff = nude ? 0 : 1;
       if (!kl) {
-        const h2 = hp * 0.54, th = hp * (slim ? 0.56 : 0.58), W2 = sal ? 2.8 : bol ? 1.5 : balloon ? 2.2 : 0, tk = slim ? 0 : big ? 1.2 : 0.8, C2 = slim ? [[-h2, 80, -h2 - 1.6, -h2 - 3.4, -h2 - 4.4, 0], [h2, 80, h2 + 5.6, h2 + 8.6, h2 + 10.6, -2.4]] : [[-h2, 80, -h2 - 3, -h2 - 5.6, -h2 - 7, 0], [h2, 80, h2 + 6, h2 + 9.4, h2 + 11.4, -2.4]], PS = { hazirol: -0.72, heybet: 0.5 }[k.pose] || 0; C2.forEach((q) => { const b0 = q[0]; [2, 3, 4].forEach((i) => { q[i] = b0 + (q[i] - b0) * (1 + PS); }); if (PS < 0) q[5] *= 0.35; });
+        const h2 = hp * 0.54, th = hp * (slim ? 0.56 : 0.58), W2 = sal ? 2.8 : bol ? 1.5 : balloon ? 2.2 : 0, tk = slim || kid ? 0 : big ? 1.2 : 0.8, C2 = slim ? [[-h2, 80, -h2 - 1.6, -h2 - 3.4, -h2 - 4.4, 0], [h2, 80, h2 + 5.6, h2 + 8.6, h2 + 10.6, -2.4]] : [[-h2, 80, -h2 - 3, -h2 - 5.6, -h2 - 7, 0], [h2, 80, h2 + 6, h2 + 9.4, h2 + 11.4, -2.4]], PS = { hazirol: -0.72, heybet: 0.5 }[k.pose] || 0; C2.forEach((q) => { const b0 = q[0]; [2, 3, 4].forEach((i) => { q[i] = b0 + (q[i] - b0) * (1 + PS); }); if (PS < 0) q[5] *= 0.35; });
         [1, 0].forEach((i) => { const [x0, , xk, xc, xa, dy] = C2[i], f = i ? 1 : -1, fat = i ? 1.17 : 1, tube2 = (q) => tube(q.map(([a, b, w]) => [a, b, w * fat]));
           part(tube2([[x0, 78, th], [(x0 * 2 + xk) / 3, 88, th + 0.5 + W2 * 0.5], [(x0 + xk * 2) / 3, 100, th - 0.6 + W2], [xk, 111 + dy, 3.7 + W2 + tk], [xc, 121 + dy, 4 + W2 * 1.3 + tk], [(xc + xa) / 2, 131 + dy, 3 + W2 + tk], [xa, (nude ? 144 : 140) + dy, 2.3 + W2 * 0.5 + tk * 0.6]]), col, { fall: 0.3, open: nude, tone: legTone(f) });
           if (cuff) part(tube2([[xk + (xc - xk) * 0.45, 115 + dy, 5.4 + tk], [xc, 122 + dy, 5 + tk], [(xc + xa) / 2, 131 + dy, 4.1 + tk], [xa, 140 + dy, 3.4 + tk], [xa, 146 + dy, 3.6 + tk]]), bt, { tone: bootTone(f) });
@@ -314,8 +342,8 @@
     } else [-1, 1].forEach((f) => part(D(f > 0 ? [[1, 146], [6, 146], [13, 150], [13, 152], [1, 152]] : [[-7, 146], [-2, 146], [2, 150], [2, 153], [-7, 153]]), k.feet === "yalin" ? k.skin : lea));
 
     /* kollar */
-    const armC = k.sleeve === "ciplak" ? k.skin : k.sleeve === "zirhli" ? armor : coat ? C : T, aw = big ? 3.4 : slim ? 0 : 1.2, bo = slim ? 0.6 : 3.4, DA = (p, f = 1) => D(p.map(([d, y]) => [(f > 0 ? s + (d - s) * 1.16 : d) + bo * Math.max(0, Math.min(1, (y - 47) / 30)), y]), f), handC = k.hands === "ciplak" || k.hands === "parmaksiz" ? k.skin : lea;
-    const akimbo = (k.pose === "belde" || (slim && (k.pose === "dogal" || !k.pose))) && !["genis", "fener", "balon"].includes(k.sleeve) && k.item !== "kalkan" && !["kisa"].includes(cl), slimW = slim ? -0.9 : 0;
+    const armC = k.sleeve === "ciplak" ? k.skin : k.sleeve === "zirhli" ? armor : coat ? C : T, aw = big ? 3.4 : slim || kid ? 0 : 1.2, bo = slim ? 0.6 : kid ? 1 : 3.4, DA = (p, f = 1) => D(p.map(([d, y]) => [(f > 0 ? s + (d - s) * 1.16 : d) + bo * Math.max(0, Math.min(1, (y - 47) / 30)), y]), f), handC = k.hands === "ciplak" || k.hands === "parmaksiz" ? k.skin : lea;
+    const akimbo = (k.pose === "belde" || (slim && (k.pose === "dogal" || !k.pose))) && !["genis", "fener", "balon"].includes(k.sleeve) && k.item !== "kalkan" && !["kisa"].includes(cl), slimW = slim || kid ? -0.9 : 0;
     const drawHand = (f) => { const w = WIND; WIND = 0; part(DA([[s - 0.4, 80.6], [s + 3.6 + aw * 0.3, 80.6], [s + 4.4, 85], [s + 3.6, 90], [s + 1.6, 92], [s - 0.2, 90.6], [s - 1.8, 87], [s - 1.4, 84]], f), handC, { fall: 0, tone: (a, b) => (b > 85.5 && (Math.round(a - warp0(CX + f * (s + bo), 88)) % 2 === 0) ? -1.7 : b < 83 ? 0 : 0.5) }); part(DA([[s - 1.6, 81.6], [s + 0.2, 81.6], [s - 0.6, 85.4], [s - 2.6, 88.4], [s - 3.8, 86.6]], f), handC, { fall: 0, flat: 1, tone: () => 0.6 }); WIND = w; };
     const armTone = (f, dy = 0) => (a, b) => (f > 0 ? -0.9 : 0.3) + (k.sleeve === "ciplak" ? (Math.abs(b - 52) < 4 ? 0.5 : Math.abs(b - 64 - dy) < 2 ? -0.7 : 0) : [62, 65, 68].includes(b) ? -1 : 0) + (k.sleeve === "zirhli" && (b === 58 || b === 72) ? -2 : 0);
     const puffed = (f) => { if (k.sleeve === "kabarik" && !coat) part(DA([[s - 6.4, 47], [s - 4, 42.4], [s + 1.6, 41.6], [s + 6, 45], [s + 7, 51], [s + 5.4, 57], [s + 1, 59.6], [s - 3.6, 57]], f), T, { tone: (a, b, u, v) => fold(4, 0.8)(a, b, u, 0.8) + (b > 56 ? -1 : 0) + (f > 0 ? -0.6 : 0.2) }); };
@@ -343,7 +371,7 @@
       if (k.hands === "kurk") part(DA([[s - 3, 71], [s, 69], [s + 3, 70], [s + 6, 69], [s + 7, 73], [s + 5, 76], [s + 6, 79], [s + 2, 80], [s - 3, 79], [s - 2, 75]], f), mix(lea, "#6d6470", 0.3), { tone: (a, b) => (hash(a * 5 + b * 3) - 0.5) * 2.4 });
       WIND = w0;
     };
-    if (!free) drawArm(1); WIND = 1;
+    if (!free && !hold) drawArm(1); WIND = 1;
 
     OY = headY;
     /* boyun ve gövde */
@@ -352,7 +380,7 @@
       OY = oy; MODE = md; }
     OY = 0;
     const torso = [[3, 43], [6, 42.2], [s - 4, 42.4], [s - 0.4, 44.4], [s - 1.4, 51], [s - 2.4, 57], [wa + 0.5, 63.4], [wa, 67.5], [hp - 1.8, 74], [hp, 80], [hp + 0.2, 87], [0, 90]], front = slim ? torso.map(([d, y]) => [y > 49 && y < 59 ? d + 2 : d, y]) : torso;
-    const nearArm = () => { if (!both) drawArm(-1); };
+    const nearArm = () => { if (!both && !hold) drawArm(-1); };
     const bare = k.top === "ciplak" || k.top === "korse", bodyC = bare ? k.skin : k.top === "zirh" ? armor : T;
     part([...D(front), ...D(torso, -1).reverse()], bodyC, { fall: 0.3, tone: (a, b, u) => { const d = a + 0.5 - CX, q = Math.abs(d); let t = 0; if (bare || k.top === "zirh") { if (!slim) { if (b > 54 && b < 57 && q < s - 3) t -= 1.2; if (b > 48 && b < 54 && q > 1 && q < s - 4) t += 0.5; if (q < 1 && b > 47) t -= 0.9; if (k.top !== "zirh" && [61, 66, 71].includes(b) && q < 5.5) t -= 0.8; if (big && q > 4.6 && q < 5.6 && b > 57 && b < 74) t -= 0.7; } } else t += fold(5, 0.6)(a, b, u, 0.4); if (slim && b > 56 && b < 60) t -= 0.7 * (1 - Math.min(1, Math.abs(q - 4) / 5)); if (slim && b > 50 && b < 55 && q > 2 && q < 8) t += 0.45; return t; } });
     const dot = (d, y, i = 4) => { put(CX + d, y, metal[i]); put(CX + d, y + 1, metal[1]); };
@@ -468,8 +496,8 @@
     /* baş */
     MODE = 2;
     // Yüz elle çizilmiş piksel haritasıdır: sütun 0 = merkezden -8
-    const m = MOODS[mood] ? mood : "sakin", map = k.jaw === "kose" || (k.jaw === "genis" && slim) ? FACE_M : k.jaw === "ince" ? FACE_F : slim ? FACE_F : FACE_M, eye = ramp(k.eyeColor), glow = x.has("isilti"), LD = mix("#160c14", k.hairColor, 0.12);
-    const br = lum(k.hairColor) > 0.6 ? mix(k.hairColor, "#5a4030", 0.6) : mix(k.hairColor, "#0b0812", 0.35), lipD = k.lipColor ? mix(k.lipColor, "#1c0810", 0.3) : mix(k.skin, slim ? "#7a1a28" : "#5e2424", slim ? 0.82 : 0.62), lipL = k.lipColor ? k.lipColor : mix(k.skin, slim ? "#c23a48" : "#a8524e", slim ? 0.72 : 0.42), pink = (q) => mix(k.skin, "#e0505c", q);
+    const m = MOODS[mood] ? mood : "sakin", map = k.jaw === "kose" || (k.jaw === "genis" && slim) ? FACE_M : k.jaw === "ince" || kid ? FACE_F : slim ? FACE_F : FACE_M, eye = ramp(k.eyeColor), glow = x.has("isilti"), LD = mix("#160c14", k.hairColor, 0.12);
+    const br = lum(k.hairColor) > 0.6 ? mix(k.hairColor, "#5a4030", 0.6) : mix(k.hairColor, "#0b0812", 0.35), lipD = kid ? mix(k.skin, "#7a3a34", 0.5) : k.lipColor ? mix(k.lipColor, "#1c0810", 0.3) : mix(k.skin, slim ? "#7a1a28" : "#5e2424", slim ? 0.82 : 0.62), lipL = k.lipColor ? k.lipColor : mix(k.skin, slim ? "#c23a48" : "#a8524e", slim ? 0.72 : 0.42), pink = (q) => mix(k.skin, "#e0505c", q);
     const tone = { o: skin[0], D: skin[1], d: skin[2], s: skin[3], l: skin[4], h: skin[5], L: LD, w: glow ? "#eaf3ff" : mix("#d9ccd0", k.skin, 0.25), v: glow ? "#c4dcff" : mix("#b9a9b4", k.skin, 0.4), i: glow ? "#ffffff" : eye[1], j: glow ? "#ffffff" : eye[3], k: glow ? "#b4d2ff" : eye[5], x: glow ? "#ffffff" : mix(eye[5], "#ffffff", 0.35), b: br, m: lipD, n: lipL, p: pink(0.2), M: "#3c0c14", r: pink(0.27), P: glow ? "#ffffff" : mix(eye[1], "#08040a", 0.7), q: pink(0.42), t: "#d8c8c4" };
     const pix = (c, y, ch) => put(CX - 8 + c, y, tone[ch]), row = (y, c, str) => [...str].forEach((ch, i) => ch !== "." && pix(c + i, y, ch));
     map.forEach((r, i) => row(15 + i, 0, r));
@@ -480,11 +508,11 @@
     else if (big3) { row(22, 4, "LLLLLllLLLL"); row(23, 4, "wPiwlllwPiL"); }
     const wide = [4, 5, 6, 7, 8, 11, 12, 13, 14], bm = { sakin: [0, 0, 0, 0, 0, 0, 0, 0, 0], mutlu: [0, -1, -1, -1, 0, 0, -1, -1, 0], utangac: [1, 0, 0, -1, -1, -1, -1, 0, 1], kizgin: [-2, -1, -1, 0, 1, 1, 0, -1, -2], uzgun: [1, 1, 0, -1, -2, -2, -1, 0, 1], saskin: [-1, -2, -2, -2, -1, -1, -2, -2, -1] }[m];
     if (!F.blink && k.eyes === "cekik" && !big3) { pix(3, sleepy ? 23 : 22, "L"); pix(15, sleepy ? 23 : 22, "L"); if (!sleepy) pix(3, 23, "L"); }
-    if (!F.blink && k.eyes === "iri" && !sleepy && !big3) { row(22, 4, "LLLL"); row(22, 11, "LLL"); }
+    if (!F.blink && k.eyes === "iri" && !kid && !sleepy && !big3) { row(22, 4, "LLLL"); row(22, 11, "LLL"); }
     if (k.nose === "kemer") { pix(13, 27, "d"); pix(13, 28, "D"); pix(12, 29, "d"); } if (k.nose === "genis") { pix(11, 28, "d"); pix(12, 28, "d"); pix(13, 28, "d"); }
     if (x.has("cil")) [[5, 27], [7, 28], [6, 29], [12, 27], [13, 26]].forEach(([c, y]) => put(CX - 8 + c, y, mix(k.skin, "#a85a38", 0.4))); if (x.has("ben")) put(CX + 5, 30, mix(k.skin, "#3a1a18", 0.7)); if (x.has("kirisik")) { pix(8, 29, "d"); pix(7, 30, "d"); pix(4, 27, "d"); pix(5, 27, "d"); }
     if (k.lips === "dolgun" && !F.mouth && !big3) row(32, 9, "nn");
-    const BR = wide.map((c, i) => [c, 21 + bm[i] - (k.brow === "catik" ? [2, 1, 1, 0, 0, 0, 0, 1, 2][i] : 0)]); if ((!slim && k.brow !== "yay") || k.brow === "kalin") wide.forEach((c, i) => [5, 6, 7, 8, 11, 12, 13].includes(c) && BR.push([c, 20 + bm[i]])); if (slim) BR.shift();
+    const BR = wide.map((c, i) => [c, 21 + bm[i] - (k.brow === "catik" ? [2, 1, 1, 0, 0, 0, 0, 1, 2][i] : 0)]); if ((!slim && !kid && k.brow !== "yay") || k.brow === "kalin") wide.forEach((c, i) => [5, 6, 7, 8, 11, 12, 13].includes(c) && BR.push([c, 20 + bm[i]])); if (slim) BR.shift();
     const brows = () => { const md = MODE, o2 = OY; MODE = 2; OY = headY; BR.forEach(([c, y]) => pix(c, y, "b")); MODE = md; OY = o2; };
     BR.forEach(([c, y]) => pix(c, y, "b"));
     if (m === "utangac" || m === "mutlu") { const q = m === "utangac" ? "q" : "p"; row(27, 4, q + q + q); row(27, 12, q + q); if (m === "utangac") row(28, 5, "pp"); }
@@ -563,6 +591,7 @@
     if (x.has("sapka")) { OY = headY; MODE = 2; part(D([[-8.6, 15], [-8.4, 7], [-5, 3], [3, 2.4], [7.4, 5], [9, 13], [0, 16]]), C, { tone: (a, b) => (b > 11 ? -1.4 : 0) }); part(D([[-20, 19.6], [-13, 14], [-4, 11.6], [7, 10], [18, 8.4], [21, 10], [14, 14.4], [2, 17.4], [-9, 20], [-17, 22]]), C, { fall: 1.2, tone: (a, b, u) => (u > 0.4 ? -0.4 : 0.4) }); line(CX - 8, 12, CX + 8, 10, ramp(k.liningColor)[4]); line(CX - 8, 13, CX + 8, 11, ramp(k.liningColor)[2]); part(D([[-10, 9], [-7, 6.4], [-3.6, 8], [-3.4, 12], [-6.4, 14], [-9.6, 12.4]]), k.liningColor, { tone: (a, b) => ((a + b) % 3 === 0 ? -1.4 : 0.4) }); OY = 0; MODE = 0; }
     /* kalkık kol */
     const raise = (f, ex, ey, hx2, hy2) => { const sx = s - 1.5, al = k.sleeve === "genis" && !coat ? T : armC; part(D(limb(sx, 47, ex, ey, 3.6 + aw * 0.5, 3), f), al, { fall: 0, tone: () => (f > 0 ? -0.2 : 0.2) }); part(D(limb(ex + 0.6, ey + 1.6, hx2 + (ex - hx2) * 0.12, hy2 + (ey - hy2) * 0.12, k.sleeve === "genis" ? 4.4 : 3.1, k.hands === "ciplak" ? 2.3 : 3), f), k.hands === "ciplak" ? al : lea, { fall: 0, tone: () => 0.4 }); part(D([[hx2 - 2.6, hy2 - 2.4], [hx2 + 1.6, hy2 - 3], [hx2 + 2.8, hy2], [hx2 + 1.8, hy2 + 3], [hx2 - 2.2, hy2 + 2.8]], f), handC, { fall: 0, tone: () => 0.4 }); };
+    if (hold) { raise(1, s + 3, 63, 4, 77); const md = MODE, yy = 62; MODE = 1; const bx = Math.round(warp0(CX - 1, yy)); baby({ ...k, hairColor: k.hairColor, cloakColor: mix(k.cloakColor, "#d8cfc4", 0.55) }, bx, yy, 0.62, "utangac", {}); MODE = md; raise(-1, s + 3.6, 65, 1, 79); }
     if (free) { const [ex, ey, a, b] = free; raise(1, s + ex, ey, a < 100 ? a : s + a - 100, b); if (both) raise(-1, s + ex, ey, a < 100 ? a : s + a - 100, b);
       const px = CX + (a < 100 ? a : s + a - 100), py = b;
       if (F.prop === "sigara") { if (!F.lit) for (let i = 0; i < 7; i++) { put(px - 7 + i, py - 3, i < 2 ? "#ff8a3c" : i > 4 ? "#c08a4a" : "#efe9e0"); put(px - 7 + i, py - 2, ink); } if (F.lit) { put(px - 4, py - 2, "#c08a4a"); put(px - 3, py - 2, "#efe9e0"); put(px - 2, py - 2, "#efe9e0"); for (let i = -1; i < 4; i++) put(px + i, py - 3, "#efe9e0"); put(px + 4, py - 3, "#ffd05c"); put(px + 5, py - 3, "#ff6a2c"); put(px + 4, py - 4, "#ff6a2c"); } }
@@ -582,10 +611,11 @@
   }
   /* ---------- Karşıdan bakan portre ---------- */
   function portraitGrid(look, mood) {
-    const k = { ...DEFAULT_LOOK, ...(look || {}) }; Object.keys(SWATCHES).forEach((q) => (k[q] = safe(k[q], DEFAULT_LOOK[q])));
+    if (look && look.build === "bebek") { const k = kidSafe({ ...DEFAULT_LOOK, ...look }); Object.keys(SWATCHES).forEach((q) => (k[q] = safe(k[q], DEFAULT_LOOK[q]))); G = new Array(W * H).fill(null); OY = 0; T0 = 0; ST = 1; MODE = 1; WIND = 0; baby(k, CX, 40, 1.75, MOODS[mood] ? mood : "sakin"); WIND = 1; return G; }
+    const k = kidSafe({ ...DEFAULT_LOOK, ...(look || {}) }), kid = isKid(k); Object.keys(SWATCHES).forEach((q) => (k[q] = safe(k[q], DEFAULT_LOOK[q])));
     G = new Array(W * H).fill(null); MODE = 1; OY = 5; T0 = 0; ST = 1; WIND = 0;
-    const x = new Set(k.extras || []), slim = k.build === "ince" || k.build === "kadin", big = k.build === "kasli", m = MOODS[mood] ? mood : "sakin", hs = hidden(k), cl = k.cloak, T = k.topColor, C = k.cloakColor;
-    const skin = ramp(k.skin, 1), metal = ramp(k.metalColor), eye = ramp(k.eyeColor), hr = ramp(k.hairColor), lea = k.bootColor, armor = lum(k.metalColor) > 0.5 && rgb(k.metalColor)[2] < 110 ? "#646674" : k.metalColor, LD = mix("#120a12", k.hairColor, 0.08), sw = slim ? 25 : big ? 34 : 30;
+    const x = new Set(k.extras || []), slim = k.build === "ince" || k.build === "kadin" || kid, big = k.build === "kasli", m = MOODS[mood] ? mood : "sakin", hs = hidden(k), cl = k.cloak, T = k.topColor, C = k.cloakColor;
+    const skin = ramp(k.skin, 1), metal = ramp(k.metalColor), eye = ramp(k.eyeColor), hr = ramp(k.hairColor), lea = k.bootColor, armor = lum(k.metalColor) > 0.5 && rgb(k.metalColor)[2] < 110 ? "#646674" : k.metalColor, LD = mix("#120a12", k.hairColor, 0.08), sw = kid ? 19 : slim ? 25 : big ? 34 : 30;
     const X0 = (f, d) => (f < 0 ? CX - 1 - d : CX + d), strand = locks(CX - 3, 6, 1.75, 5), hf = (p, o = {}) => part(p, hramp(k.hairColor), { fall: 0.15, flat: 1, tone: strand, ...o }), hb = (p, o = {}) => part(p, hramp(k.hairColor), { fall: 0.3, tone: (a, b) => strand(a, b) - 1.3, ...o }), both = (f) => [-1, 1].forEach(f);
     if (x.has("hale")) for (let a = 0; a < 360; a += 0.6) { const q = (a * Math.PI) / 180, w = 1 + Math.round(2.6 * (0.5 + 0.5 * Math.sin(q))); for (let r = 28; r < 28 + w; r++) put(CX - 0.5 + Math.cos(q) * r, 34 + Math.sin(q) * r, metal[r === 28 ? 4 : 3]); if (Math.round(a * 10) % 200 === 0) for (let r = 30; r < 34; r++) put(CX - 0.5 + Math.cos(q) * r, 34 + Math.sin(q) * r, metal[4]); }
     if (x.has("kanat")) both((f) => { for (let i = 0; i < 6; i++) part(D([[14, 60 - i * 4], [30 + i * 1.4, 50 - i * 8], [36, 44 - i * 7], [30, 60 - i * 6]], f), C, { tone: () => (i % 2 ? -0.4 : 0.2) }); });
@@ -605,7 +635,7 @@
     if (hs === "kuyruk") hf(D([[4, 9], [14, 7], [23, 12], [27, 24], [25, 40], [30, 54], [27, 70], [21, 74], [21, 54], [17, 38], [16, 22]]));
     if (hs === "topuz") hf(S([[0, -3], [5, -2.4], [8, 1.6], [7.4, 7], [3, 10], [0, 10]]));
     // boyun ve gövde
-    const nk = slim ? 5.6 : 7.4; part(S([[nk, 42], [nk, 55], [nk + 4, 59.6], [sw * 0.62, 62], [sw * 0.6, 76], [0, 76]]), k.skin, { fall: 0, flat: 1, tone: (a, b) => (b < 55 - Math.abs(a + 0.5 - CX) * 0.35 ? (((a + b) & 1) && b > 50 ? -0.4 : -1.4) : 0.4) });
+    const nk = kid ? 4.8 : slim ? 5.6 : 7.4; part(S([[nk, 42], [nk, 55], [nk + 4, 59.6], [sw * 0.62, 62], [sw * 0.6, 76], [0, 76]]), k.skin, { fall: 0, flat: 1, tone: (a, b) => (b < 55 - Math.abs(a + 0.5 - CX) * 0.35 ? (((a + b) & 1) && b > 50 ? -0.4 : -1.4) : 0.4) });
     const cloth = (p, c, o) => part(p, c, { fall: 0.8, ...o }), shY = 60.4, body = (inn) => S([[inn, 58], [nk + 6, 59], [sw * 0.72, 61.6], [sw * 0.94, 65], [sw, 76], [0, 76], [0, 60 + inn * 0.7]]);
     if (["ciplak", "korse", "omuz"].includes(k.top) || (k.top === "firfir" && slim)) { part(S([[nk + 3, 59], [sw * 0.72, 61.6], [sw * 0.94, 65], [sw, 76], [0, 76], [0, 62]]), k.skin, { flat: 1, fall: 0, tone: (a, b) => 0.5 - (Math.abs(Math.abs(a + 0.5 - CX) - sw * 0.66) < 1 && b > 69 ? 1.6 : 0) }); if (slim) cloth(S([[0, 74], [5, 71.6], [sw * 0.6, 71], [sw * 0.6, 76], [0, 76]]), T); }
     else if (k.top === "zirh") { cloth(body(nk + 1), armor, { tone: (a, b) => (b === 70 ? -2 : 0) }); cloth(S([[nk + 0.6, 49], [nk + 3, 59], [0, 64]]), armor, { hole: S([[nk - 1, 46], [0, 52]]) }); }
@@ -638,14 +668,14 @@
     if (k.shoulder !== "yok") both((f) => { if (k.shoulder === "tek" && f > 0) return; if (k.shoulder === "kurk") return part(D([[nk + 3, 55], [nk + 7, 53], [nk + 10, 56], [sw * 0.75, 55], [sw + 1, 59], [sw + 5, 62], [sw + 4, 72], [sw - 3, 70], [sw * 0.6, 73], [nk + 4, 66]], f), mix(C, "#7c7280", 0.42), { tone: (a, b) => (hash(a * 7 + b * 2.3) - 0.5) * 2.8 }); cloth(D([[sw * 0.52, 60], [sw * 0.72, 55.6], [sw + 1, 57], [sw + 6, 65], [sw + 6, 76], [sw * 0.6, 76]], f), armor, { tone: (a, b) => (b < 60 ? 1 : b === 69 ? -2 : 0) }); if (k.shoulder === "dikenli") [0.62, 0.86, 1.08].forEach((q) => part(D([[sw * q - 3, 60], [sw * q + 1, 45], [sw * q + 3, 60]], f), armor)); });
     if (x.has("kolye")) { for (let i = 0; i < 13; i++) { put(CX - nk - 1 + i * 0.5, 57 + i, metal[4]); put(CX + nk - i * 0.5, 57 + i, metal[3]); } for (let i = 0; i < 5; i++) { put(CX - 5 + i, 69 + i, metal[4]); put(CX + 4 - i, 69 + i, metal[3]); } line(CX - 5, 69, CX + 4, 69, metal[5]); }
     // yüz
-    const FT = { eye: k.eyes, brow: k.brow, nose: k.nose, lip: k.lips === "dolgun", freck: x.has("cil"), mole: x.has("ben"), old: x.has("kirisik") }, JW = { ince: -0.7, genis: 1, kose: 1.7 }[k.jaw] || 0; both((f) => part(x.has("elf") ? D([[11, 31], [16, 28], [25, 21], [20, 34], [13, 40]], f) : D([[11, 31], [14.6, 30], [15.6, 34], [13.6, 40], [11, 40]], f), k.skin, { tone: (a, b) => (Math.abs(a + 0.5 - CX) > 13 && b > 33 ? -1 : 0.2) }));
+    const FT = { eye: k.eyes, brow: k.brow, nose: k.nose, lip: k.lips === "dolgun", freck: x.has("cil"), mole: x.has("ben"), old: x.has("kirisik") }, JW = kid ? 0.8 : { ince: -0.7, genis: 1, kose: 1.7 }[k.jaw] || 0; both((f) => part(x.has("elf") ? D([[11, 31], [16, 28], [25, 21], [20, 34], [13, 40]], f) : D([[11, 31], [14.6, 30], [15.6, 34], [13.6, 40], [11, 40]], f), k.skin, { tone: (a, b) => (Math.abs(a + 0.5 - CX) > 13 && b > 33 ? -1 : 0.2) }));
     part(S(slim ? [[0, 17], [11, 18], [12.8, 26], [12.5, 34], [11.2 + JW, 41], [7.4 + JW * 1.3, 46.4], [2.6 + JW * 0.8, 49.6], [0, 50]] : [[0, 17], [11.4, 18], [13.2, 26], [13, 35], [12.2 + JW * 0.6, 42.4], [9 + JW * 1.4, 48], [4.4 + JW, 51.4], [0, 51.8]]), k.skin, { fall: 0, flat: 1, tone: (a, b) => { const d = Math.abs(a + 0.5 - CX), up = b < 24, mid = b < 26; return up ? -1 : mid ? ((a + b) & 1 ? -1 : 0.8) : a > CX && d > 9.6 - Math.max(0, b - 40) * 0.75 ? -0.5 : b > 47 && !slim ? 0 : 1; } });
-    const X = (f, d) => (f < 0 ? CX - 1 - d : CX + d), lipD = k.lipColor ? mix(k.lipColor, "#1c0810", 0.4) : mix(k.skin, slim ? "#8c2434" : "#7a3a3c", 0.8), lipL = k.lipColor ? k.lipColor : mix(k.skin, slim ? "#c8505a" : "#b06a64", slim ? 0.68 : 0.5), red = mix(k.skin, "#a83c48", 0.62), glow = x.has("isilti"), white = glow ? "#eaf3ff" : mix("#f2eef0", k.skin, 0.08);
+    const X = (f, d) => (f < 0 ? CX - 1 - d : CX + d), lipD = kid ? mix(k.skin, "#7a3a3c", 0.62) : k.lipColor ? mix(k.lipColor, "#1c0810", 0.4) : mix(k.skin, slim ? "#8c2434" : "#7a3a3c", 0.8), lipL = kid ? mix(k.skin, "#b06a64", 0.35) : k.lipColor ? k.lipColor : mix(k.skin, slim ? "#c8505a" : "#b06a64", slim ? 0.68 : 0.5), red = mix(k.skin, "#a83c48", 0.62), glow = x.has("isilti"), white = glow ? "#eaf3ff" : mix("#f2eef0", k.skin, 0.08);
     const big3 = m === "saskin", sleepy = m === "utangac" || m === "uzgun" || (k.eyes === "baygin" && m !== "saskin"), col = { L: LD, r: red, w: white, v: mix(white, "#9a86a0", 0.35), i: glow ? "#cfe3ff" : eye[1], j: glow ? "#e4f0ff" : eye[3], k: glow ? "#ffffff" : eye[5], P: glow ? "#ffffff" : mix(eye[1], "#08040a", 0.75), x: "#ffffff" };
     const er = (y, str) => both((f) => [...str].forEach((c, i) => c !== "." && put(X(f, 3 + i), y, col[c])));
     if (sleepy) { er(33, ".LLLLLLL"); er(34, "rvPPPivL"); er(35, "rwiPPjwr"); er(36, ".rrrrrr."); }
-    else { const y = big3 ? 31 : 32; er(y, ".LLLLLLL"); er(y + 1, "LviPPivL"); er(y + 2, "rwPPPiwL"); er(y + 3, "rwjPPjwr"); if (FT.eye === "cekik" && !big3) { er(y, "..LLLLLL"); er(y + 1, ".LvPPPLL"); er(y + 2, "rwPPPivL"); er(y + 3, "..rrrrr."); both((f) => { put(X(f, 11), y, LD); put(X(f, 12), y - 1, LD); put(X(f, 11), y + 1, LD); }); } else if (slim || big3 || FT.eye === "iri") { er(y + 4, ".wjkkjw."); er(y + 5, "..rrrr.."); if (big3 || FT.eye === "iri") { er(y + 4, "rwjkkjwr"); } if (FT.eye === "iri") { er(y - 1, "..LLLLL."); er(y, ".LviPivL"); } } else er(y + 4, "..rrrr.."); both((f) => put(X(f, 5) + (f < 0 ? -1 : 0), y + 1, "#ffffff")); }
-    if (slim) both((f) => { const y = big3 ? 31 : sleepy ? 33 : 32; put(X(f, 11), y - 1, LD); put(X(f, 10), y - 1, LD); [4, 5, 6, 7, 8].forEach((d) => put(X(f, d), y - 2, mix(k.skin, "#a83c48", 0.3))); });
+    else { const y = big3 ? 31 : 32; er(y, ".LLLLLLL"); er(y + 1, "LviPPivL"); er(y + 2, "rwPPPiwL"); er(y + 3, "rwjPPjwr"); if (FT.eye === "cekik" && !big3) { er(y, "..LLLLLL"); er(y + 1, ".LvPPPLL"); er(y + 2, "rwPPPivL"); er(y + 3, "..rrrrr."); both((f) => { put(X(f, 11), y, LD); put(X(f, 12), y - 1, LD); put(X(f, 11), y + 1, LD); }); } else if (slim || big3 || FT.eye === "iri" || kid) { er(y + 4, ".wjkkjw."); er(y + 5, "..rrrr.."); if (big3 || FT.eye === "iri") { er(y + 4, "rwjkkjwr"); } if (FT.eye === "iri") { er(y - 1, "..LLLLL."); er(y, ".LviPivL"); } } else er(y + 4, "..rrrr.."); both((f) => put(X(f, 5) + (f < 0 ? -1 : 0), y + 1, "#ffffff")); }
+    if (slim && !kid) both((f) => { const y = big3 ? 31 : sleepy ? 33 : 32; put(X(f, 11), y - 1, LD); put(X(f, 10), y - 1, LD); [4, 5, 6, 7, 8].forEach((d) => put(X(f, d), y - 2, mix(k.skin, "#a83c48", 0.3))); });
     if (FT.nose === "kemer") { for (let y = 34; y < 41; y++) put(CX + 1, y, mix(k.skin, "#c4585c", 0.26)); put(CX - 2, 41, red); put(CX + 1, 41, red); put(CX - 1, 42, mix(red, k.skin, 0.4)); } if (FT.nose === "genis") { put(CX - 3, 41, red); put(CX + 2, 41, red); put(CX - 3, 40, mix(red, k.skin, 0.6)); put(CX + 2, 40, mix(red, k.skin, 0.5)); } put(CX - 1, 41, red); put(CX, 41, mix(red, k.skin, 0.4)); put(CX, 40, mix(red, k.skin, 0.6));
     if (m === "utangac" || m === "mutlu") both((f) => { for (let y = 38; y < 41; y++) for (let d = 7; d < 12; d++) if ((d + y) % 2 === 0 || m === "utangac") put(X(f, d), y, mix(k.skin, "#e0505c", m === "utangac" ? 0.38 : 0.24)); });
     const my = 45; if (big3) { for (let y = 0; y < 4; y++) for (let d = 0; d < 2; d++) both((f) => put(X(f, d), 44 + y, d && (y === 0 || y === 3) ? lipD : "#3a0c14")); }
@@ -714,7 +744,7 @@
     return [m, F];
   }
   const frames = new Map();
-  function draw(cv, look, mood, action, t) { // sahnedeki canlı karakter
+  function draw(cv, look, mood, action, t) { if (action === "sigara" && isKid(look)) action = ""; // sahnedeki canlı karakter
     const [m, F] = frameOf(action, t, mood || "sakin"), key = JSON.stringify([look, m, F]); if (cv._k === key) return; cv._k = key;
     if (!frames.has(key)) { if (frames.size > 260) frames.clear(); const c = document.createElement("canvas"); c.width = W; c.height = H; const g = sprite(look, m, F), q = c.getContext("2d"), im = q.createImageData(W, H); for (let i = 0; i < W * H; i++) if (g[i]) { const p = rgb(g[i]); im.data.set([p[0], p[1], p[2], 255], i * 4); } q.putImageData(im, 0, 0); q.globalCompositeOperation = "destination-over"; q.fillStyle = "rgba(4,3,6,.42)"; for (let y = -6; y <= 6; y++) { const w = Math.round(36 * Math.sqrt(1 - (y / 6.6) ** 2)); q.fillRect(CX - w - 3, GROUND - 1 + y, w * 2, 1); } frames.set(key, c); }
     if (cv.width !== W) { cv.width = W; cv.height = H; } const x = cv.getContext("2d"); x.clearRect(0, 0, W, H); x.drawImage(frames.get(key), 0, 0);
@@ -730,6 +760,6 @@
   const SCENES = { kiyi: "Sürgün adası", kamp: "Ada kampı", taht: "Taht salonu", galeri: "Kemerli galeri", avlu: "Kale avlusu", tapinak: "Tapınak", oda: "Yatak odası", arsiv: "Arşiv", zindan: "Zindan", sokak: "Kasaba sokağı", han: "Han", col: "Kum denizi", liman: "Gök limanı", ira_s: "Ira, demir kale", ira_i: "Ira, savaş salonu", superbia_s: "Superbia, heykeller sarayı", superbia_i: "Superbia, aynalı galeri", avaritia_s: "Avaritia, kasa şehri", avaritia_i: "Avaritia, hazine", luxuria_s: "Luxuria, çiçekli kanal", luxuria_i: "Luxuria, kadife salon", invidia_s: "Invidia, göz kulesi", invidia_i: "Invidia, kafesli avlu", gula_s: "Gula, bacalı pazar", gula_i: "Gula, ziyafet salonu", acedia_s: "Acedia, batık katedral", acedia_i: "Acedia, uyku odası" };
   const cache = new Map();
   const art = (name, crop) => (look, mood) => { const key = name + mood + JSON.stringify(look || {}); if (!cache.has(key)) { if (cache.size > 300) cache.clear(); cache.set(key, render(look, mood, crop)); } return cache.get(key); };
-  window.ART = { YUZ, strip, recut, modern, PARTS, wear, DYES, dye, OUTFITS, CLASSES, outfit, ACTIONS, draw, OPTIONS, LABELS, GROUPS, MOODS, SWATCHES, DEFAULT_LOOK, PRESETS, NATIONS, SCENES, TIMES, sigil, character: art("c", [0, 0, W, H]), W, H, face: art("f", [40, 27, 32, 32, 1]), bust: art("b", [20, 0, 72, 72, 1]),
+  window.ART = { isKid, allowed, kidSafe, YUZ, strip, recut, modern, PARTS, wear, DYES, dye, OUTFITS, CLASSES, outfit, ACTIONS, draw, OPTIONS, LABELS, GROUPS, MOODS, SWATCHES, DEFAULT_LOOK, PRESETS, NATIONS, SCENES, TIMES, sigil, character: art("c", [0, 0, W, H]), W, H, face: art("f", [40, 27, 32, 32, 1]), bust: art("b", [20, 0, 72, 72, 1]),
     scene: (id, time) => `mekan/${SCENES[id] ? id : "kiyi"}-${TIMES[time] ? time : "gunduz"}.png` };
 })();
