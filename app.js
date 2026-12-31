@@ -181,7 +181,7 @@
 
   /* ---------- Hikâye ---------- */
   function openStory(sid) {
-    view = { sid, limit: PAGE, chars: [], scenes: [], msgs: null, chapters: [], voice: pref.get("voice-" + sid), mood: "sakin", page: null, seenTyping: false, fx: {}, action: "", typN: {}, busy: {}, rolled: {}, liveId: {}, liveMood: {}, show: "", think: false };
+    view = { sid, limit: PAGE, chars: [], scenes: [], msgs: null, chapters: [], voice: pref.get("voice-" + sid), mood: "sakin", page: null, seenTyping: false, fx: {}, action: "", typN: {}, busy: {}, rolled: {}, again: {}, liveId: {}, liveMood: {}, show: "", think: false };
     app.innerHTML = `<p class="loading">Hikâye açılıyor…</p>`;
     const p = `stories/${sid}/`, mine = view;
     const w = (path, o, cb) => unsubs.push(store.watch(p + path, o, (r) => { if (view === mine) cb(r); }, (e) => toast(explain(e))));
@@ -294,7 +294,7 @@
       const hasKey = !!pref.get("key"), clear = () => { ta.value = ""; view.text = ""; grow(); };
       if (v === "narr" && hasKey && aiNarr()) { if (view.busy[NARR]) return toast("Anlatıcı zaten yazıyor."); clear(); view.stick = true; narrate({ forced: true, wish: text }).then((ok) => { const box = $(".write textarea"); if (!ok && box && !box.value) { box.value = text; box.oninput(); } }); return; }
       if (act || m.think) { view.action = ""; view.think = false; voices(); }
-      const called = v === "ooc" || m.think ? [] : wanted(text).map((c) => c.id); if (v.id && !m.think && !called.length && narrDue()) called.push(NARR);
+      const called = v === "ooc" || m.think ? [] : wanted(text).map((c) => c.id); if (v.id && !m.think && narrDue(called.length ? 6 : 3)) called.push(NARR);
       if (called.length && !hasKey) m.ask = called;
       ta.value = ""; view.text = ""; grow(); view.stick = true; lastPing = 0; ta.focus();
       store.add(`stories/${view.sid}/messages`, m).then(() => called.length && hasKey && askNpcs(called, m)).catch((x) => { if (!ta.value) { ta.value = text; grow(); } toast("Mesaj gönderilemedi. " + explain(x)); });
@@ -306,11 +306,16 @@
   const npcs = () => view.chars.filter((c) => c.owner === "npc");
   function needKey() { settings(); }
   // Mesaj hangi NPC'leri konuşturmalı?
-  function wanted(text) {
+  const named = (text) => wanted(text, true);
+  function wanted(text, only) {
     // Tam ad, kesme işaretli ek ("Borak'a") ya da büyük harfle başlayıp kısa ek alan ad ("Borakı") sayılır
     const words = [...text.matchAll(/([\p{L}\p{N}]+)(['’]?)/gu)].map((m) => ({ low: m[1].toLocaleLowerCase("tr"), big: m[1][0] !== m[1][0].toLocaleLowerCase("tr") }));
     const hit = npcs().filter((c) => c.when !== "cagir" && c.name.toLocaleLowerCase("tr").split(/[^\p{L}\p{N}]+/u).some((w) => w.length > 2 && words.some((x) => x.low === w || (x.big && x.low.startsWith(w) && x.low.length - w.length <= 3 && w.length > 3))));
-    return [...hit, ...npcs().filter((c) => c.when === "kendi" && !hit.includes(c))].slice(0, 2);
+    if (only) return hit;
+    // Adı geçmese de az önce konuşan NPC ile sohbet sürer; söz başka bir karaktere söylendiyse sürmez
+    const near = (view.msgs || []).filter((m) => m.kind === "ic" && !m.think).slice(-4).reverse().map((m) => npcs().find((c) => c.id === m.char)).find((c) => c && c.when !== "cagir");
+    const toOther = view.chars.some((c) => c.owner !== "npc" && c.id !== currentVoice().id && c.name.toLocaleLowerCase("tr").split(/[^\p{L}\p{N}]+/u).some((w) => w.length > 2 && words.some((x) => x.low === w)));
+    return [...new Set([...hit, ...(near && !hit.length && !toOther ? [near] : []), ...npcs().filter((c) => c.when === "kendi")])].slice(0, 2);
   }
   // çocuk karakter varsa yapay zekâya giden değişmez kural
   const canDo = (look, act) => !ART.isKid(look) || (look.build === "bebek" ? ["gul", "agla"].includes(act) : act !== "sigara");
@@ -318,10 +323,13 @@
   function loveRule() { return `
 - AŞK SAHNELERİ (yalnızca yetişkin karakterler arasında, iki taraf da istiyorsa): Yakınlığı geçiştirme, düz ve kuru da anlatma. Ne yapıldığını adım adım, bedenin ve duyuların diliyle göster: yaklaşma, dokunuş, öpüş, sarılış, nefesin değişmesi, sesin kısılması. Okur ne olduğunu anlasın ama açık cinsel ayrıntı, cinsel organ adı ya da kaba söz olmasın; oraya gelince imayla geç ya da zamanı atla.
 - Duyguyu adıyla söyleme, davranışla belli et. "Seni arzuluyorum" ya da "çok heyecanlandı" yerine küçük ve somut bir hareket yaz. Karakter az konuşsun; yarım kalan cümle, susuş ve bakış da cevaptır.
-- Üslup örnekleri (kopyalama, tonu yakala): "*Eldivenini dişiyle çekip çıkarır. Parmakları bileğinin içinde, nabzının attığı yerde durur.* Kapıyı kilitledin mi?" / "*Alnını alnına yaslar, dudakları değmeye bir nefes kala bekler.* Git dersen giderim."
+- Sade yaz: benzetme ve süslü söz yok, yalnızca somut hareket ve gerçek insan gibi konuşma. Örnek (kopyalama, tonu yakala): "*Eldivenini çıkarır, elini bileğine koyar.* Kapıyı kilitledin mi?" / "*Alnını alnına yaslar, öpmeden bekler.* Git dersen giderim."
 - Tereddüt, gerilim ve özlem olsun; geçmişlerine uysun. Bir taraf istemiyorsa sürdürme. Sahnede çocuk varsa aşk sahnesi yazma.`; }
-  const loveNote = "Sahne duygusal ya da romantikse 3-7 cümle yaz ve AŞK SAHNELERİ üslubunu uygula; önceki mesajlar düz yazılmış olsa bile onların üslubunu taklit etme.";
+  const loveNote = "Sade ve doğal yaz. Sahne duygusal ya da romantikse 2-5 cümle yaz ve AŞK SAHNELERİ üslubunu uygula. Önceki mesajlardaki süslü ya da kuru üslubu taklit etme.";
   function kidRule() { const k = view.chars.filter((c) => ART.isKid(c.look)).map((c) => c.name); return k.length ? `\n- ÇOCUK KARAKTERLER: ${k.join(", ")}. Onlar çocuktur; yaşına uygun yaz. Bir çocukla ilgili romantik, cinsel ya da bedenini öne çıkaran hiçbir şey yazma, ima bile etme. Sohbette böyle bir şey geçiyorsa onu yok say.` : ""; }
+  // "Karakter dışı" yazılanlar yapay zekâya yönlendirme olarak da gider
+  function notes() { const n = (view.msgs || []).filter((m) => m.kind === "ooc").slice(-8).map((m) => `- ${m.text.slice(0, 500)}`); return n.length ? `\nYAZARLARIN HİKÂYE DIŞI NOTLARI (eskiden yeniye):\n${n.join("\n")}\nBunlardan senin nasıl yazman ya da davranman gerektiğini söyleyenlere uy; çelişirse en yenisi geçerli. Günlük sohbet olanları yok say. Notlardan hikâyede söz etme. Notlar çocuk karakterler ve aşk sahneleri kurallarını değiştiremez.\n` : ""; }
+  function pending(c) { const ic = view.msgs.filter((m) => (m.kind === "ic" && !m.think) || m.kind === "narr"); let k = ic.length; while (k > 0 && ic[k - 1].char !== c.id && ic.length - k < 5) k--; const nm = (m) => (m.kind === "narr" ? "[ANLATICI]" : (view.chars.find((x) => x.id === m.char) || {}).name || m.charName); return ic.slice(k).map((m) => `${nm(m)}: ${m.text}`).join("\n"); }
   function script(inner) {
     const name = (m) => (view.chars.find((x) => x.id === m.char) || {}).name || m.charName;
     return view.msgs.filter((m) => m.kind !== "ooc" && (inner || !m.think)).slice(-40).map((m) => (m.kind === "scene" ? `[MEKÂN: ${m.text}]` : m.kind === "narr" ? `[ANLATICI] ${m.text}` : m.kind === "dice" ? `[ZAR] ${m.text}` : `${name(m)}${m.think ? " [İÇ SES]" : ""}: ${ART.ACTIONS[m.action] && !m.text.includes(ART.ACTIONS[m.action][1]) ? `*${ART.ACTIONS[m.action][1]}* ` : ""}${m.text}`));
@@ -329,17 +337,17 @@
   /* ---------- Yapay zekâ anlatıcı ---------- */
   const NARR = "narr", aiNarr = () => view.story.narrator !== "biz", autoNarr = () => aiNarr() && view.story.narrator !== "cagir";
   // Kendiliğinden: hikâyenin ilk mesajında, sonra her üç karakter mesajında bir
-  function narrDue() {
+  function narrDue(gap = 3) {
     if (!autoNarr() || !view.msgs) return false;
     const last = [...view.msgs].reverse().find((m) => m.kind === "narr"), from = Math.max(last ? last.at : 0, view.narrTry || 0);
-    return (!last && !view.narrTry && view.msgs.filter((m) => m.kind === "ic").length < 3) || view.msgs.filter((m) => m.kind === "ic" && m.at > from).length + 1 >= 3;
+    return (!last && !view.narrTry && view.msgs.filter((m) => m.kind === "ic").length < 3) || view.msgs.filter((m) => m.kind === "ic" && m.at > from).length + 1 >= gap;
   }
   function narrPrompt(wish, forced) {
     const land = (x) => (ART.NATIONS[x.nation] ? ` (${ART.NATIONS[x.nation][0]}, ${ART.NATIONS[x.nation][1].toLocaleLowerCase("tr")})` : ""), players = view.chars.filter((x) => x.owner !== "npc").map((x) => x.name).join(", ") || "oyuncular";
     return `Bir rol yapma hikâyesinin ANLATICISISIN. Karakterleri iki gerçek insan oynuyor; sen dünyayı anlatıyorsun.
 
 Kurallar:
-- Üçüncü kişi ağzından, atmosferli ama sade yaz: mekân, hava, sesler, kalabalık, olayların sonucu, beklenmedik küçük gelişmeler. 2-5 cümle yeter.
+- Üçüncü kişi ağzından, sade ve somut yaz; benzetme yığma, şiirsel olmaya çalışma: mekân, hava, sesler, kalabalık, olayların sonucu, beklenmedik küçük gelişmeler. 2-5 cümle yeter.
 - Türkçe yaz; sohbet başka bir dildeyse o dilde yaz.
 - Oyuncuların karakterlerinin (${players}) ne söylediğine, yaptığına, düşündüğüne ya da hissettiğine asla karar verme. NPC'lerin ağzından konuşma yazma.
 - Son olanlara bağlan, sahneyi ileri taşı, söylenenleri tekrarlama. Oyunculara karşılık verebilecekleri bir şey bırak ama "Ne yapacaksın?" diye sorma, seçenek listeleme.
@@ -360,7 +368,8 @@ ${view.chapters.length ? `\nDAHA ÖNCE OLANLAR:\n${view.chapters.slice(-6).map((
 SON KONUŞMALAR:
 ${script(true).join("\n") || "(henüz kimse konuşmadı; sahneyi aç)"}
 KONUŞMALARIN SONU
-
+${notes()}
+Anlatımın en son yazılanlara doğrudan bağlansın; oyuncuların kurduğu olayları değiştirme.
 ${loveNote}
 
 Yalnızca şu JSON'u ver: {"text": "anlatım"}`;
@@ -400,8 +409,12 @@ ${c.bio || "Hakkında bilgi verilmemiş; hikâyeye uygun, tutarlı bir kişilik 
 Kurallar:
 - Yalnızca ${c.name} olarak yaz. Oyuncuların karakterlerinin (${players.map((x) => x.name).join(", ") || "oyuncular"}) ne söylediğine, yaptığına ya da hissettiğine asla karar verme.
 - Türkçe yaz; sohbet başka bir dildeyse o dilde yaz. Çoğu zaman 1-4 cümle yeter.
-- Hareketleri *yıldız* arasına al. Konuşmayı düz yaz. Mesajın başına adını yazma.
-- Kendi çıkarın, korkun ve sırların olsun. Herkesi onaylama; kişiliğine göre itiraz et, yalan söyle, pazarlık yap ya da sus.
+- DOĞAL KONUŞ: Gerçek bir insanın o an ağzından çıkacağı gibi, gündelik ve sade Türkçeyle konuş. Kısa cümleler kur; bazen tek kelime, yarım cümle ya da "hı", "yani", "bilmem" yeter. Şiirsel, tumturaklı, atasözü gibi ya da nutuk atar gibi konuşma. Benzetme, mecaz ve "gölgeler, kader, küller, fısıltılar" gibi süslü sözlerden kaçın. Orta çağda geçmesi eski ya da ağdalı konuşmayı gerektirmez.
+- Böyle deme: "Gözlerindeki fırtına, ruhumun kapılarını zorluyor." Böyle de: "Öyle bakma. Kızacaksan kız, ama bir şey söyle."
+- Kim olduğuna göre konuş: bir asker, bir soylu, bir hancı aynı cümleyi kurmaz. Süslü konuşma ancak KİMSİN bölümünde yazıyorsa olur.
+- Çoğu mesaj konuşma olsun. Hareketi *yıldız* arasına al, en çok bir iki kısa hareket yaz; her mesajda hareket gerekmez. Mesajın başına adını yazma.
+- ÖNCE DİNLE: Sana söylenen söze, sorulan soruya ve yapılan harekete doğrudan karşılık ver. Soruyu geçiştirme, konuyu değiştirme, az önce olanı yok sayma. Daha önce konuşulanları ve verilen sözleri hatırla.
+- Kendi çıkarın, korkun ve sırların olsun. Söyleneni duyduktan sonra kişiliğine göre kabul et, karşı çık ya da pazarlık yap; sebepsiz yere ters ya da soğuk davranma.
 - Yalnızca ${c.name} adlı karakterin bilebileceği şeyleri bil. Anlatıcının sana dair yazdıklarına uy.${ART.isKid(c.look) ? (c.look.build === "bebek" ? `\n- ${c.name} bir bebek: konuşamaz. Yalnızca sesler, bakışlar, gülme ve ağlama yaz; en fazla 1-2 cümle.` : `\n- ${c.name} bir çocuk: çocuk gibi düşün ve konuş.`) : ""}${ART.isKid(c.look) ? "" : loveRule()}${kidRule()}\n- [ZAR] satırlarındaki sonuçlar gerçekleşmiştir, onlara uygun tepki ver. Zar, sayı ya da can puanından söz etme; kendin zar atma.
 - Hikâyenin sonucunu tek başına değiştirecek büyük olaylar yaratma; oyunculara cevap verecek alan bırak.
 - Söylediklerini tekrarlama, sahneyi ileri taşı.
@@ -417,6 +430,9 @@ ${view.chapters.length ? `\nDAHA ÖNCE OLANLAR:\n${view.chapters.slice(-6).map((
 SON KONUŞMALAR:
 ${log.join("\n") || "(henüz kimse konuşmadı)"}
 KONUŞMALARIN SONU
+${notes()}
+ŞİMDİ KARŞILIK VERECEĞİN SON SÖZLER VE OLAYLAR:
+${pending(c) || "(yeni bir şey yok; sahneye uygun bir şey yap)"}
 
 ${ART.isKid(c.look) ? "" : loveNote + "\n\n"}Yalnızca şu JSON'u ver:
 {"text": "mesajın", "mood": "${Object.keys(ART.MOODS).join(" | ")}", "action": "${Object.keys(ART.ACTIONS).filter((k) => k !== "konus").join(" | ")} ya da boş"}
@@ -431,16 +447,16 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     const mine = view, path = `stories/${view.sid}/`;
     for (const id of ids) {
       if (id === NARR) { await narrate({ after }); if (view !== mine) return; continue; }
-      const c = npcs().find((x) => x.id === id); if (!c || mine.busy[id]) continue;
+      const c = npcs().find((x) => x.id === id); if (!c) continue; if (mine.busy[id]) { mine.again[id] = 1; continue; }
       mine.busy[id] = true; voices(); view.typing = c.name; drawTyping();
       store.set(path + "typing", "npc", { n: Date.now(), name: c.name, createdAt: 1 }).catch(() => {});
       try {
         for (let i = 0; after && i < 20 && !(mine.msgs || []).some((m) => m.by === after.by && m.text === after.text); i++) await new Promise((r) => setTimeout(r, 100)); // son mesaj listeye düşsün
-        const r = parseNpc(await gemini(npcPrompt(c, forced), { json: true }), c); if (view !== mine) return;
+        const r = parseNpc(await gemini(npcPrompt(c, forced || named(((mine.msgs || []).filter((m) => m.kind === "ic" && m.by !== "npc" && !m.think).pop() || {}).text || "").some((x) => x.id === c.id)), { json: true }), c); if (view !== mine) return;
         if (r.text) await store.add(path + "messages", { kind: "ic", by: "npc", byName: c.name, char: c.id, charName: c.name, text: r.text, mood: r.mood, ...(r.action && canDo(c.look, r.action) ? { action: r.action } : {}) });
         else if (forced) toast(`${c.name} şu an sessiz kalmayı seçti.`);
       } catch (e) { console.error(e); toast(explain(e)); }
-      finally { delete mine.busy[id]; if (view === mine) { view.typing = ""; drawTyping(); voices(); } }
+      finally { delete mine.busy[id]; if (view === mine) { view.typing = ""; drawTyping(); voices(); if (mine.again[id]) { delete mine.again[id]; setTimeout(() => view === mine && askNpcs([id]), 50); } } }
     }
   }
   function currentVoice() {
@@ -453,7 +469,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     el.innerHTML = myChars().map((c) => `<button type="button" data-v="${esc(c.id)}" aria-pressed="${c.id === key}"><img alt="" src="${face(c, c.id === key ? view.mood : "sakin")}">${esc(c.name)}</button>`).join("") +
       (v.id ? `<button type="button" data-think aria-pressed="${!!view.think}">İç ses</button>` : "") + `<button type="button" data-v="narr" aria-pressed="${key === "narr"}">Anlatıcı</button><button type="button" data-v="ooc" aria-pressed="${key === "ooc"}">Karakter dışı</button>`  + (myChars().length ? "" : `<button type="button" data-make>Karakter oluştur</button>`);
     $$("[data-v]", el).forEach((b) => (b.onclick = () => { view.voice = b.dataset.v; view.think = false; pref.set("voice-" + view.sid, view.voice); voices(); drawStage(); $(".write textarea").focus(); }));
-    const hint = () => { const t = $(".write textarea"); t.placeholder = v === "narr" ? (pref.get("key") && aiNarr() ? "Ne anlatsın?" : "Ne olduğunu anlat") : v === "ooc" ? "Kendi aranızda yazın, kitaba girmez" : view.think ? "İçinden geçen…" : `${v.name} olarak yaz`; $(".composer").classList.toggle("thinking", !!(v.id && view.think)); };
+    const hint = () => { const t = $(".write textarea"); t.placeholder = v === "narr" ? (pref.get("key") && aiNarr() ? "Ne anlatsın?" : "Ne olduğunu anlat") : v === "ooc" ? "Aranızda ya da yapay zekâya not" : view.think ? "İçinden geçen…" : `${v.name} olarak yaz`; $(".composer").classList.toggle("thinking", !!(v.id && view.think)); };
     if ($("[data-think]", el)) $("[data-think]", el).onclick = (e) => { view.think = !view.think; e.currentTarget.setAttribute("aria-pressed", view.think); hint(); $(".write textarea").focus(); };
     if ($("[data-make]", el)) $("[data-make]", el).onclick = () => maker();
     const np = $(".npcs"), ns = npcs(); np.hidden = false; const hasKey = !!pref.get("key");
