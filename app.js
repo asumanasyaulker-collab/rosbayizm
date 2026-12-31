@@ -2,7 +2,7 @@
   "use strict";
   const CFG = window.CONFIG || {}, SITE = CFG.siteAdi || "İki Kalem";
   const app = document.getElementById("app"), toastEl = document.getElementById("toast");
-  const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+  const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"], CHAT = ["gemini-3.5-flash-lite", "gemini-4-hydrogen"]; // sohbet için ücretsiz hakkı daha bol olanlar önce
   const CHAPTER_CHARS = 40000, PAGE = 100;
   let store, user = null, stories = null, view = {}, unsubs = [], storiesUnsub = null;
 
@@ -151,9 +151,16 @@
   function settings() {
     const d = dialog(`<form method="dialog"><h2>Ayarlar</h2>
       <label class="field">Görünen adın<input name="name" maxlength="40" value="${esc(user.name)}"></label>
-      <label class="field">Gemini API anahtarı <small>NPC'leri konuşturmak ve kitap bölümlerini sitenin içinden yazdırmak için. Google AI Studio'dan ücretsiz alınır ve sadece bu tarayıcıda saklanır. Ücretsiz kullanımda Google, gönderilen metinleri ürünlerini geliştirmek için kullanabilir.</small><input name="key" type="password" autocomplete="off" value="${esc(pref.get("key"))}"></label>
-      <label class="field">Yapay zekâ modeli<input name="model" list="models" value="${esc(pref.get("model") || MODELS[0])}"></label><datalist id="models">${MODELS.map((m) => `<option value="${m}">`).join("")}</datalist>
+      <h3>Yapay zekâ</h3><p>Anlatıcı, NPC'ler ve kitap Google'ın Gemini'siyle çalışır. Açmak için ücretsiz bir anahtar gerekir:</p>
+      <ol class="how"><li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio'yu aç</a> ve Google hesabınla gir.</li><li>"Create API key" düğmesine bas, çıkan anahtarı kopyala.</li><li>Aşağıya yapıştır, "Dene"ye bas, sonra kaydet.</li></ol>
+      <label class="field">Gemini anahtarı <small>Sadece bu tarayıcıda saklanır. Birinizde olması yeter, ama o kişi sitedeyken çalışır. Ücretsiz kullanımda Google, gönderilen metinleri ürünlerini geliştirmek için kullanabilir.</small><input name="key" type="password" autocomplete="off" value="${esc(pref.get("key"))}"></label>
+      <p><button type="button" class="btn" data-try>Dene</button> <span data-res role="status"></span></p>
+      <label class="field">Kitabı yazan model<input name="model" list="models" value="${esc(pref.get("model") || MODELS[0])}"></label><datalist id="models">${MODELS.map((m) => `<option value="${m}">`).join("")}</datalist>
       <div class="row end"><button type="button" class="btn" data-close>Vazgeç</button><button class="btn main">Kaydet</button></div></form>`);
+    $("[data-try]", d).onclick = async (e) => {
+      const k = $("[name=key]", d).value.trim(), out = $("[data-res]", d), b = e.target; if (!k) { out.textContent = "Önce anahtarı yapıştır."; return; }
+      b.disabled = true; out.textContent = "Deneniyor…"; try { await gemini('Yalnızca şu JSON\'u ver: {"text":"tamam"}', { json: true, key: k }); out.textContent = "Çalışıyor. Kaydetmeyi unutma."; } catch (x) { out.textContent = x.message; } b.disabled = false;
+    };
     $("form", d).onsubmit = guard(async (e) => {
       e.preventDefault(); const f = e.target, n = f.elements.name.value.trim();
       pref.set("key", f.key.value.trim()); pref.set("model", f.model.value.trim()); d.close();
@@ -215,7 +222,7 @@
     const first = !view.story, old = view.story; view.story = s; title(); tune(old);
     if (first) return frame();
     if (old.title !== s.title) $(".bar h1").textContent = s.title;
-    if (view.tab === "sohbet") drawStage();
+    if (view.tab === "sohbet") { if (old.narrator !== s.narrator) voices(); drawStage(); }
   }
 
   /* ---------- Müzik: hangi parçanın çaldığı hikâyede durur, sesi herkes kendi cihazında açar ---------- */
@@ -274,18 +281,20 @@
       e.preventDefault(); const v = currentVoice(), act = v.id ? view.action : "", text = ta.value.trim() || (act ? `*${ART.ACTIONS[act][1]}*` : ""); if (!text) return;
       const base = { by: user.uid, byName: user.name, text };
       const m = v === "narr" ? { ...base, kind: "narr" } : v === "ooc" ? { ...base, kind: "ooc" } : { ...base, kind: "ic", char: v.id, charName: v.name, mood: view.mood, ...(act ? { action: act } : {}) };
+      const hasKey = !!pref.get("key"), clear = () => { ta.value = ""; view.text = ""; grow(); };
+      if (v === "narr" && hasKey && aiNarr()) { if (view.busy[NARR]) return toast("Anlatıcı zaten yazıyor."); clear(); view.stick = true; narrate({ forced: true, wish: text }).then((ok) => { const box = $(".write textarea"); if (!ok && box && !box.value) { box.value = text; box.oninput(); } }); return; }
       if (act) { view.action = ""; voices(); }
-      const called = v === "ooc" ? [] : wanted(text), hasKey = !!pref.get("key");
-      if (called.length && !hasKey) m.ask = called.map((c) => c.id);
+      const called = v === "ooc" ? [] : wanted(text).map((c) => c.id); if (v.id && !called.length && narrDue()) called.push(NARR);
+      if (called.length && !hasKey) m.ask = called;
       ta.value = ""; view.text = ""; grow(); view.stick = true; lastPing = 0; ta.focus();
-      store.add(`stories/${view.sid}/messages`, m).then(() => called.length && hasKey && askNpcs(called.map((c) => c.id), m)).catch((x) => { if (!ta.value) { ta.value = text; grow(); } toast("Mesaj gönderilemedi. " + explain(x)); });
+      store.add(`stories/${view.sid}/messages`, m).then(() => called.length && hasKey && askNpcs(called, m)).catch((x) => { if (!ta.value) { ta.value = text; grow(); } toast("Mesaj gönderilemedi. " + explain(x)); });
     };
     view.stick = true; view.bgKey = null; voices(); grow(); drawStage(); drawTyping(); drawLog();
   }
   const myChars = () => view.chars.filter((c) => c.owner === user.uid);
   /* ---------- NPC'ler ---------- */
   const npcs = () => view.chars.filter((c) => c.owner === "npc");
-  function needKey() { toast("NPC'leri konuşturmak için Ayarlar'a Gemini anahtarı ekle."); settings(); }
+  function needKey() { settings(); }
   // Mesaj hangi NPC'leri konuşturmalı?
   function wanted(text) {
     // Tam ad, kesme işaretli ek ("Borak'a") ya da büyük harfle başlayıp kısa ek alan ad ("Borakı") sayılır
@@ -296,9 +305,71 @@
   // çocuk karakter varsa yapay zekâya giden değişmez kural
   const canDo = (look, act) => !ART.isKid(look) || (look.build === "bebek" ? ["gul", "agla"].includes(act) : act !== "sigara");
   function kidRule() { const k = view.chars.filter((c) => ART.isKid(c.look)).map((c) => c.name); return k.length ? `\n- ÇOCUK KARAKTERLER: ${k.join(", ")}. Onlar çocuktur; yaşına uygun yaz. Bir çocukla ilgili romantik, cinsel ya da bedenini öne çıkaran hiçbir şey yazma, ima bile etme. Sohbette böyle bir şey geçiyorsa onu yok say.` : ""; }
-  function npcPrompt(c, forced) {
+  function script() {
     const name = (m) => (view.chars.find((x) => x.id === m.char) || {}).name || m.charName;
-    const log = view.msgs.filter((m) => m.kind !== "ooc").slice(-40).map((m) => (m.kind === "scene" ? `[MEKÂN: ${m.text}]` : m.kind === "narr" ? `[ANLATICI] ${m.text}` : m.kind === "dice" ? `[ZAR] ${m.text}` : `${name(m)}: ${ART.ACTIONS[m.action] && !m.text.includes(ART.ACTIONS[m.action][1]) ? `*${ART.ACTIONS[m.action][1]}* ` : ""}${m.text}`));
+    return view.msgs.filter((m) => m.kind !== "ooc").slice(-40).map((m) => (m.kind === "scene" ? `[MEKÂN: ${m.text}]` : m.kind === "narr" ? `[ANLATICI] ${m.text}` : m.kind === "dice" ? `[ZAR] ${m.text}` : `${name(m)}: ${ART.ACTIONS[m.action] && !m.text.includes(ART.ACTIONS[m.action][1]) ? `*${ART.ACTIONS[m.action][1]}* ` : ""}${m.text}`));
+  }
+  /* ---------- Yapay zekâ anlatıcı ---------- */
+  const NARR = "narr", aiNarr = () => view.story.narrator !== "biz", autoNarr = () => aiNarr() && view.story.narrator !== "cagir";
+  // Kendiliğinden: hikâyenin ilk mesajında, sonra her üç karakter mesajında bir
+  function narrDue() {
+    if (!autoNarr() || !view.msgs) return false;
+    const last = [...view.msgs].reverse().find((m) => m.kind === "narr"), from = Math.max(last ? last.at : 0, view.narrTry || 0);
+    return (!last && !view.narrTry && view.msgs.filter((m) => m.kind === "ic").length < 3) || view.msgs.filter((m) => m.kind === "ic" && m.at > from).length + 1 >= 3;
+  }
+  function narrPrompt(wish, forced) {
+    const land = (x) => (ART.NATIONS[x.nation] ? ` (${ART.NATIONS[x.nation][0]}, ${ART.NATIONS[x.nation][1].toLocaleLowerCase("tr")})` : ""), players = view.chars.filter((x) => x.owner !== "npc").map((x) => x.name).join(", ") || "oyuncular";
+    return `Bir rol yapma hikâyesinin ANLATICISISIN. Karakterleri iki gerçek insan oynuyor; sen dünyayı anlatıyorsun.
+
+Kurallar:
+- Üçüncü kişi ağzından, atmosferli ama sade yaz: mekân, hava, sesler, kalabalık, olayların sonucu, beklenmedik küçük gelişmeler. 2-5 cümle yeter.
+- Türkçe yaz; sohbet başka bir dildeyse o dilde yaz.
+- Oyuncuların karakterlerinin (${players}) ne söylediğine, yaptığına, düşündüğüne ya da hissettiğine asla karar verme. NPC'lerin ağzından konuşma yazma.
+- Son olanlara bağlan, sahneyi ileri taşı, söylenenleri tekrarlama. Oyunculara karşılık verebilecekleri bir şey bırak ama "Ne yapacaksın?" diye sorma, seçenek listeleme.
+- Büyük dönüm noktalarına (ölüm, savaşın sonucu, krallığın kaderi) tek başına karar verme.
+- [ZAR] satırlarındaki sonuçlar gerçekleşmiştir; sonucunu sahne olarak anlat. Zar, sayı ya da can puanından söz etme; kendin zar atma.${kidRule()}
+- Başlık, isim ya da "Anlatıcı:" yazma.
+${wish ? `- Oyuncular şimdi şunun anlatılmasını istedi, bunu anlat: ${wish}` : forced ? "- Oyuncular şimdi anlatmanı istedi; mutlaka bir şey yaz." : `- Karakterler özel bir konuşmanın ortasındaysa ve ekleyecek bir şey yoksa "text" alanını boş bırak.`}
+
+HİKÂYE: ${view.story.title}
+${view.story.notes ? `DÜNYA:\n${view.story.notes}\n` : ""}
+KARAKTERLER:
+${view.chars.map((x) => `- ${x.name}${land(x)}${x.owner === "npc" ? " [NPC]" : ""}: ${(x.bio || "bilgi yok").slice(0, 600)}`).join("\n") || "- yok"}
+${view.chapters.length ? `\nDAHA ÖNCE OLANLAR:\n${view.chapters.slice(-6).map((x) => `- ${x.summary || x.title}`).join("\n")}\n` : ""}
+ŞU ANKİ MEKÂN: ${placeName(view.story.scene || {})}
+
+SON KONUŞMALAR:
+${script().join("\n") || "(henüz kimse konuşmadı; sahneyi aç)"}
+KONUŞMALARIN SONU
+
+Yalnızca şu JSON'u ver: {"text": "anlatım"}`;
+  }
+  const landed = async (mine, m) => { for (let i = 0; m && i < 20 && !(mine.msgs || []).some((x) => x.by === m.by && x.text === m.text); i++) await new Promise((r) => setTimeout(r, 100)); };
+  async function narrate(o = {}) {
+    const mine = view, path = `stories/${view.sid}/`; if (mine.busy[NARR]) return false;
+    mine.busy[NARR] = true; voices(); view.typing = "Anlatıcı"; drawTyping();
+    store.set(path + "typing", "npc", { n: Date.now(), name: "Anlatıcı", createdAt: 1 }).catch(() => {});
+    try {
+      await landed(mine, o.after); if (view !== mine) return false;
+      const lastNarr = () => ((mine.msgs || []).filter((m) => m.kind === "narr").pop() || {}).id, before = lastNarr(), tail = (mine.msgs || [])[mine.msgs.length - 1]; if (tail) mine.narrTry = tail.at;
+      const { text } = parseNpc(await gemini(narrPrompt(o.wish, o.forced), { json: true }), { name: "Anlatıcı" });
+      if (view !== mine || (!o.forced && lastNarr() !== before)) return true;
+      if (text) await store.add(path + "messages", { kind: "narr", by: "npc", byName: "Anlatıcı", text }); else if (o.forced) toast("Anlatıcı bir şey yazmadı. Tekrar dene.");
+      return true;
+    } catch (e) { console.error(e); toast(explain(e)); return false; }
+    finally { delete mine.busy[NARR]; if (view === mine) { view.typing = ""; drawTyping(); voices(); } }
+  }
+  function narrBox() {
+    const has = !!pref.get("key"), now = view.story.narrator || "kendi", O = { kendi: ["Kendiliğinden anlatsın", "Hikâyeyi açar, sonra birkaç mesajda bir ve zarlardan sonra araya girer."], cagir: ["Çağırınca anlatsın", "Yalnızca düğmeye bastığınızda ya da Anlatıcı seçip bir şey istediğinizde yazar."], biz: ["Biz anlatırız", "Yapay zekâ karışmaz. Anlatıcı seçip yazdığınız metin olduğu gibi görünür."] };
+    const d = dialog(`<form method="dialog"><h2>Anlatıcı</h2><div class="opts" role="group" aria-label="Anlatıcı nasıl çalışsın">${Object.entries(O).map(([k, n]) => `<button type="button" data-n="${k}" aria-pressed="${k === now}">${n[0]}</button>`).join("")}</div><p data-why>${O[now][1]}</p>
+      ${now !== "biz" && has ? `<label class="field">Ne anlatsın? <small>İsteğe bağlı. Örneğin "kapı çalsın" ya da "fırtına yaklaşsın".</small><input name="wish" maxlength="400"></label>` : ""}${has ? "" : `<p>Bu cihazda yapay zekâ henüz açık değil.</p>`}
+      <div class="row end"><button type="button" class="btn" data-close>Kapat</button>${has ? `<button class="btn main" ${now === "biz" ? "hidden" : ""}>Şimdi anlat</button>` : `<button type="button" class="btn main" data-open>Yapay zekâyı aç</button>`}</div></form>`);
+    $$("[data-n]", d).forEach((b) => (b.onclick = guard(async () => { await store.set("stories", view.sid, { narrator: b.dataset.n }); view.story.narrator = b.dataset.n; $$("[data-n]", d).forEach((x) => x.setAttribute("aria-pressed", x === b)); $("[data-why]", d).textContent = O[b.dataset.n][1]; const go = $(".btn.main:not([data-open])", d); if (go) go.hidden = b.dataset.n === "biz"; voices(); })));
+    if ($("[data-open]", d)) $("[data-open]", d).onclick = () => { d.close(); settings(); };
+    $("form", d).onsubmit = (e) => { e.preventDefault(); if (!has) return; const w = e.target.elements.wish; d.close(); narrate({ forced: true, wish: w ? w.value.trim() : "" }); };
+  }
+  function npcPrompt(c, forced) {
+    const log = script();
     const land = (x) => (ART.NATIONS[x.nation] ? ` (${ART.NATIONS[x.nation][0]}, ${ART.NATIONS[x.nation][1].toLocaleLowerCase("tr")})` : ""), players = view.chars.filter((x) => x.owner !== "npc");
     return `Bir rol yapma hikâyesinde "${c.name}" adlı yan karakteri (NPC) canlandırıyorsun. Diğer karakterleri gerçek insanlar oynuyor.
 
@@ -338,6 +409,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
   async function askNpcs(ids, after, forced) {
     const mine = view, path = `stories/${view.sid}/`;
     for (const id of ids) {
+      if (id === NARR) { await narrate({ after }); if (view !== mine) return; continue; }
       const c = npcs().find((x) => x.id === id); if (!c || mine.busy[id]) continue;
       mine.busy[id] = true; voices(); view.typing = c.name; drawTyping();
       store.set(path + "typing", "npc", { n: Date.now(), name: c.name, createdAt: 1 }).catch(() => {});
@@ -361,11 +433,12 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
       `<button type="button" data-v="narr" aria-pressed="${key === "narr"}">Anlatıcı</button><button type="button" data-v="ooc" aria-pressed="${key === "ooc"}">Karakter dışı</button>` + (myChars().length ? "" : `<button type="button" data-make>Karakter oluştur</button>`);
     $$("[data-v]", el).forEach((b) => (b.onclick = () => { view.voice = b.dataset.v; pref.set("voice-" + view.sid, view.voice); voices(); drawStage(); $(".write textarea").focus(); }));
     if ($("[data-make]", el)) $("[data-make]", el).onclick = () => maker();
-    const np = $(".npcs"), ns = npcs(); np.hidden = !ns.length;
-    np.innerHTML = `<span>NPC</span><button type="button" class="flip" data-row="ifade">‹ İfade</button>` + ns.map((c) => `<button type="button" data-npc="${esc(c.id)}" title="${esc(c.name)} konuşsun" ${view.busy[c.id] ? "disabled" : ""}><img alt="" src="${face(c)}">${esc(c.name)}${view.busy[c.id] ? " düşünüyor…" : ""}</button>`).join("");
+    const np = $(".npcs"), ns = npcs(); np.hidden = false; const hasKey = !!pref.get("key");
+    np.innerHTML = `<span>Yapay zekâ</span><button type="button" class="flip" data-row="ifade">‹ İfade</button><button type="button" data-narr ${view.busy[NARR] ? "disabled" : ""}>${view.busy[NARR] ? "Anlatıcı yazıyor…" : hasKey ? "✦ Anlatıcı" : "✦ Yapay zekâyı aç"}</button>` + ns.map((c) => `<button type="button" data-npc="${esc(c.id)}" title="${esc(c.name)} konuşsun" ${view.busy[c.id] ? "disabled" : ""}><img alt="" src="${face(c)}">${esc(c.name)}${view.busy[c.id] ? " düşünüyor…" : ""}</button>`).join("");
     $$("[data-npc]", np).forEach((b) => (b.onclick = () => (pref.get("key") ? askNpcs([b.dataset.npc], null, true) : needKey())));
+    $("[data-narr]", np).onclick = () => (hasKey ? narrBox() : needKey());
     const ac = $(".acts"); ac.hidden = !v.id;
-    ac.innerHTML = `<span>Eylem</span><button type="button" class="flip" data-row="${ns.length ? "npc" : "ifade"}">${ns.length ? "NPC ›" : "‹ İfade"}</button>` + Object.entries(ART.ACTIONS).filter(([k]) => canDo(v.look, k)).map(([k, n]) => `<button type="button" data-a="${k}" aria-pressed="${k === view.action}">${n[0]}</button>`).join("");
+    ac.innerHTML = `<span>Eylem</span><button type="button" class="flip" data-row="npc">Yapay zekâ ›</button>` + Object.entries(ART.ACTIONS).filter(([k]) => canDo(v.look, k)).map(([k, n]) => `<button type="button" data-a="${k}" aria-pressed="${k === view.action}">${n[0]}</button>`).join("");
     $$("[data-a]", ac).forEach((b) => (b.onclick = () => { view.action = view.action === b.dataset.a ? "" : b.dataset.a; $$("[data-a]", ac).forEach((x) => x.setAttribute("aria-pressed", x.dataset.a === view.action)); if (view.action) { view.fx[v.id] = { start: Date.now(), until: Date.now() + 6000, action: view.action }; sendLive(v.id, view.mood, view.action); } }));
     const mo = $(".moods"); mo.hidden = !v.id || !!v.image;
     mo.innerHTML = `<span>İfade</span><button type="button" class="flip" data-row="eylem">Eylem ›</button>` + Object.entries(ART.MOODS).map(([k, n]) => `<button type="button" data-m="${k}" aria-pressed="${k === view.mood}">${n}</button>`).join("");
@@ -373,7 +446,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     // Kısa telefon ekranında ifade ve eylem tek satırı paylaşır
     const box = $(".composer"), row = (r) => { view.row = r; box.dataset.row = r === "ifade" && mo.hidden ? (ac.hidden ? "npc" : "eylem") : r === "eylem" && ac.hidden ? "npc" : r === "npc" && np.hidden ? "ifade" : r; }; row(view.row || "ifade"); $$("[data-row]", box).forEach((b) => (b.onclick = () => row(b.dataset.row)));
     ac.classList.toggle("only", mo.hidden && np.hidden); np.classList.toggle("only", mo.hidden && ac.hidden);
-    $(".write textarea").placeholder = v === "narr" ? "Ne olduğunu anlat" : v === "ooc" ? "Kendi aranızda yazın, kitaba girmez" : `${v.name} olarak yaz`;
+    $(".write textarea").placeholder = v === "narr" ? (hasKey && aiNarr() ? "Ne anlatsın?" : "Ne olduğunu anlat") : v === "ooc" ? "Kendi aranızda yazın, kitaba girmez" : `${v.name} olarak yaz`;
   }
   function drawStage() {
     const bd = $(".backdrop"); if (!bd) return;
@@ -427,8 +500,10 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
       prev = m;
     });
     const tail = marks[marks.length - 1]; if (tail && prev && prev.at <= tail.at) h += `<p class="mark ended">${tail.n}. bölüm burada bitti</p>`;
+    if (!pref.get("key") && !pref.get("aiyok") && aiNarr()) h += `<p class="mark aino">Yapay zekâ bu cihazda kapalı, o yüzden anlatıcı ve NPC'ler cevap vermiyor.<br><button class="btn main" data-aiac>Aç</button> <button class="btn quiet" data-aiyok>Şimdi değil</button></p>`;
     log.innerHTML = h; tumble(log);
     log.scrollTop = near ? log.scrollHeight : log.scrollHeight - keep; view.stick = false;
+    if ($("[data-aiac]", log)) { $("[data-aiac]", log).onclick = () => needKey(); $("[data-aiyok]", log).onclick = () => { pref.set("aiyok", "1"); drawLog(); }; }
     if ($("[data-older]", log)) $("[data-older]", log).onclick = () => { view.limit += PAGE; watchLog(); };
     $$("[data-more]", log).forEach((b) => (b.onclick = () => editMsg(view.msgs.find((m) => m.id === b.dataset.more))));
   }
@@ -446,6 +521,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
   const num = (v, lo, hi, d) => { v = Math.round(+v); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
   const maxOf = (c) => num(c.maxHp, 1, 200, 20), hpOf = (c) => (c.hp == null ? maxOf(c) : num(c.hp, 0, maxOf(c), 0)), sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "");
   const die = (n, sides, cls = "") => `<span class="die d${sides} ${cls}" data-to="${n}" data-of="${sides}"><b>${n}</b></span>`;
+  const tellDice = () => { const mine = view; if (autoNarr() && pref.get("key")) setTimeout(() => view === mine && narrate(), 1600); };
   function diceRow(m) {
     const r = m.roll || {}, fresh = !view.rolled[m.id]; let top = "", say = "", cls = "";
     if (r.type === "hit") {
@@ -493,13 +569,13 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
       else if ("heal" in q) { const l = all.filter((c) => c.hp != null && hpOf(c) < maxOf(c)); l.forEach((c) => (c.hp = maxOf(c))); draw(); for (const c of l) await store.set(chars, c.id, { hp: maxOf(c) }); return toast("Herkesin canı tamamlandı."); }
       else if ("go" in q) {
         busy = true; const val = (k) => $(`[data-in="${k}"]`, d).value, c = find(who), rolls = mode ? [roll(sides), roll(sides)] : [roll(sides)], pick = mode === "iyi" ? (rolls[1] > rolls[0] ? 1 : 0) : mode === "kotu" ? (rolls[1] < rolls[0] ? 1 : 0) : 0, bonus = num(val("bonus") || 0, -20, 20, 0), goal = val("goal") ? num(val("goal"), 1, 200, null) : null, why = val("why").trim().slice(0, 60), from = c ? c.name : user.name, sum = rolls[pick] + bonus;
-        return send(`${from}${why ? ` (${why})` : ""}: ${sum}${goal ? `, gereken ${goal}. ${sum >= goal ? "Başardı." : "Başaramadı."}` : "."}`, { type: "free", from, sides, rolls, pick, bonus, goal, why });
+        tellDice(); return send(`${from}${why ? ` (${why})` : ""}: ${sum}${goal ? `, gereken ${goal}. ${sum >= goal ? "Başardı." : "Başaramadı."}` : "."}`, { type: "free", from, sides, rolls, pick, bonus, goal, why });
       } else if ("hit" in q) {
         busy = true; const A = find(who), B = find(foe); if (!A || !B || ART.isKid(A.look) || ART.isKid(B.look)) { busy = false; return draw(); }
         const a = roll(20), g = roll(20), ab = stat(A, "power"), bb = stat(B, "guard"), hit = a !== 1 && (a === 20 || a + ab > g + bb), dmg = hit ? roll(arm) * (a === 20 ? 2 : 1) + ab : 0, max = maxOf(B), left = Math.max(0, hpOf(B) - dmg);
         await send(`${A.name}, ${B.name} adlı karaktere saldırdı. ${hit ? `${a === 20 ? "Çok ağır bir darbe" : dmg * 4 >= max ? "Sert bir darbe" : "Hafif bir darbe"} indirdi.${left ? ` ${B.name} ${left * 3 <= max ? "ağır yaralı" : left * 3 <= max * 2 ? "yaralı" : "ayakta"}.` : ` ${B.name} yere yığıldı.`}` : a === 1 ? "Saldırısı büyük bir talihsizlikle boşa gitti." : `${B.name} saldırıyı savuşturdu.`}`, { type: "hit", from: A.name, to: B.name, fromId: A.id, toId: B.id, a, ab, b: g, bb, dmg, left, max });
         await store.set(chars, B.id, { hp: left, maxHp: max });
-        if (B.owner === "npc" && left && B.when !== "cagir" && pref.get("key")) setTimeout(() => askNpcs([B.id]), 1400); return;
+        if (B.owner === "npc" && left && B.when !== "cagir" && pref.get("key")) setTimeout(() => askNpcs([B.id]), 1400); else tellDice(); return;
       } else return;
       draw();
     }));
@@ -694,8 +770,9 @@ BAŞLIK: (kısa bir bölüm başlığı)
     return { title: title || `${view.chapters.length + 1}. bölüm`, text: t.trim(), summary: summary.slice(0, 1500) };
   }
   async function gemini(prompt, o = {}) {
-    const key = pref.get("key"), want = pref.get("model") || MODELS[0]; let fail;
-    for (const model of [want, ...MODELS.filter((m) => m !== want)]) {
+    const key = o.key || pref.get("key"), want = pref.get("model") || MODELS[0]; let fail;
+    const own = want && !MODELS.includes(want) ? [want] : [], line = o.json ? [...own, ...CHAT, ...MODELS] : [want, ...MODELS];
+    for (const model of [...new Set(line)]) {
       let res;
       try { res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: o.json ? { maxOutputTokens: 8000, responseMimeType: "application/json" } : { maxOutputTokens: 40000 } }) }); }
       catch { throw new Error("Yapay zekâya bağlanılamadı. İnternetini kontrol edip tekrar dene."); }

@@ -279,3 +279,5 @@ legend { padding: 0; margin-bottom: 6px; color: var(--gold); }
   #print p { margin: 0; text-align: justify; hyphens: auto; }
   #print .prose { font-size: 12pt; line-height: 1.55; color: #000; }
 }
+
+.how { margin: 6px 0 14px; padding-left: 24px; } .how li { margin: 4px 0; } .how a { color: var(--gold); } .aino .btn { margin-top: 6px; }
