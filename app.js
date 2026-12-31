@@ -84,7 +84,7 @@
 
   /* ---------- Yönlendirme ---------- */
   const go = (sid, tab) => { location.hash = sid ? `#/${sid}/${tab || "sohbet"}` : "#/"; };
-  function stop() { unsubs.forEach((u) => u()); unsubs = []; view = {}; }
+  function stop() { unsubs.forEach((u) => u()); unsubs = []; view = {}; Music.stop(); }
   function route() {
     if (!user) return login();
     const [, sid, tab] = location.hash.split("/");
@@ -202,10 +202,32 @@
     if (!view.sid || !stories) return;
     const s = stories.find((x) => x.id === view.sid);
     if (!s) { app.innerHTML = `<main class="lobby"><div class="sheet"><h1>Bulunamadı</h1><p>Bu hikâye silinmiş ya da bağlantı yanlış.</p><button class="btn main">Hikâyelere dön</button></div></main>`; $(".btn").onclick = () => go(); return; }
-    const first = !view.story, old = view.story; view.story = s; title();
+    const first = !view.story, old = view.story; view.story = s; title(); tune(old);
     if (first) return frame();
     if (old.title !== s.title) $(".bar h1").textContent = s.title;
     if (view.tab === "sohbet") drawStage();
+  }
+
+  /* ---------- Müzik: hangi parçanın çaldığı hikâyede durur, sesi herkes kendi cihazında açar ---------- */
+  const hears = () => pref.get("muzik") === "acik";
+  function tune(old) {
+    const m = view.story.music || {}, was = (old && old.music) || {}; Music.volume(+(pref.get("ses") || 50) / 100);
+    if (hears()) (m.id ? Music.play(m.id) : Promise.resolve(Music.stop())).catch((e) => toast(e.message));
+    if (old && m.at !== was.at && m.by !== user.uid) toast(!m.id ? "Müzik durduruldu." : `Müzik: ${(Music.TRACKS[m.id] || [""])[0]}.${hears() ? "" : " Duymak için ♪ düğmesine dokun."}`);
+    note();
+  }
+  function note() { const b = $("[data-music]"); if (b && view.story) { const on = !!(view.story.music && view.story.music.id); b.classList.toggle("on", on && hears()); b.classList.toggle("wait", on && !hears()); } }
+  function musicBox() {
+    const d = dialog(`<div class="dlg"><h2>Müzik</h2><p>Seçtiğin parça ikinizde de çalar.</p><div class="tunes">${Object.entries(Music.TRACKS).map(([k, t]) => `<button type="button" data-tune="${k}"><b>${t[0]}</b><span>${t[1]}</span></button>`).join("")}<button type="button" data-tune=""><b>Sessizlik</b><span>Müziği ikinizde de durdurur.</span></button></div>
+      <label class="check"><input type="checkbox" data-hear> Bu cihazda çalsın</label><label class="field">Ses <small>Sadece bu cihazda.</small><input type="range" min="0" max="100" step="5" data-vol></label><div class="row end"><button type="button" class="btn" data-close>Kapat</button></div></div>`);
+    const paint = () => { const id = (view.story && view.story.music && view.story.music.id) || ""; $$("[data-tune]", d).forEach((b) => b.setAttribute("aria-pressed", b.dataset.tune === id)); $("[data-hear]", d).checked = hears(); $("[data-vol]", d).value = pref.get("ses") || 50; note(); };
+    $$("[data-tune]", d).forEach((b) => (b.onclick = guard(async () => {
+      const id = b.dataset.tune || null; if (id) { pref.set("muzik", "acik"); Music.volume(+(pref.get("ses") || 50) / 100); Music.play(id).catch((e) => toast(e.message)); } else Music.stop();
+      view.story = { ...view.story, music: { id, by: user.uid, at: Date.now() } }; paint(); await store.set("stories", view.sid, { music: view.story.music });
+    })));
+    $("[data-hear]", d).onchange = (e) => { pref.set("muzik", e.target.checked ? "acik" : ""); if (e.target.checked) tune(view.story); else Music.stop(); note(); };
+    $("[data-vol]", d).oninput = (e) => { pref.set("ses", e.target.value); Music.volume(+e.target.value / 100); };
+    paint();
   }
 
   function frame() {
@@ -215,10 +237,11 @@
     view.shown = view.tab;
     app.innerHTML = `<div class="story"><header class="bar"><button data-home>Hikâyeler</button><h1>${esc(view.story.title)}</h1>
       <nav aria-label="Hikâye bölümleri">${Object.entries(tabs).map(([k, v]) => `<button data-tab="${k}" ${k === view.tab ? 'aria-current="page"' : ""}>${v}</button>`).join("")}</nav>
-      ${view.tab === "sohbet" ? `<button data-place>Mekân</button>` : ""}<button data-menu>Menü</button></header><div class="body" style="display:contents"></div></div>`;
+      ${view.tab === "sohbet" ? `<button data-place>Mekân</button>` : ""}<button data-music class="music" aria-label="Müzik" title="Müzik">♪</button><button data-menu>Menü</button></header><div class="body" style="display:contents"></div></div>`;
     $("[data-home]").onclick = () => go();
     $$("[data-tab]").forEach((b) => (b.onclick = () => go(view.sid, b.dataset.tab)));
     if ($("[data-place]")) $("[data-place]").onclick = places;
+    $("[data-music]").onclick = musicBox; note();
     $("[data-menu]").onclick = () => {
       const d = dialog(`<div class="dlg"><h2>${esc(view.story.title)}</h2><button class="btn quiet" data-edit>Hikâyeyi düzenle</button><br>${footButtons().replace(/<\/button>/g, "</button><br>")}<div class="row end"><button class="btn" data-close>Kapat</button></div></div>`);
       $("[data-edit]", d).onclick = () => storyForm(view.story); wireFoot(d);
