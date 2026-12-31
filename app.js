@@ -208,6 +208,7 @@
       if (view.msgs && newest && (!prev || newest.id !== prev.id) && newest.by !== user.uid) { view.typing = ""; if (document.hidden) { view.unread = (view.unread || 0) + 1; title(); } }
       if (view.msgs && newest && (!prev || newest.at > prev.at)) r.filter((m) => m.kind === "dice" && (!prev || m.at > prev.at || m.id === newest.id)).forEach(struck); if (view.msgs && newest && (!prev || newest.at > prev.at)) r.filter((m) => m.kind === "ic" && !m.edited && (!prev || m.at > prev.at || m.id === newest.id)).forEach((m) => { perform(m); if (m.ask && m.by !== user.uid && pref.get("key")) askNpcs(m.ask); });
       if (!view.msgs) r.forEach((m) => m.kind === "dice" && (view.rolled[m.id] = 1));
+      if (!r.length) { view.narrTry = 0; view.fx = {}; view.liveMood = {}; }
       view.msgs = r; if (view.tab === "sohbet") { drawTyping(); drawLog(); drawStage(); }
     }, (e) => toast(explain(e)));
     unsubs.push(logUnsub);
@@ -270,8 +271,8 @@
     if ($("[data-place]")) $("[data-place]").onclick = places;
     $("[data-music]").onclick = musicBox; note();
     $("[data-menu]").onclick = () => {
-      const d = dialog(`<div class="dlg"><h2>${esc(view.story.title)}</h2><button class="btn quiet" data-edit>Hikâyeyi düzenle</button><br>${footButtons().replace(/<\/button>/g, "</button><br>")}<div class="row end"><button class="btn" data-close>Kapat</button></div></div>`);
-      $("[data-edit]", d).onclick = () => storyForm(view.story); wireFoot(d);
+      const d = dialog(`<div class="dlg"><h2>${esc(view.story.title)}</h2><button class="btn quiet" data-edit>Hikâyeyi düzenle</button><br><button class="btn quiet" data-reset>Sohbeti sıfırla</button><br>${footButtons().replace(/<\/button>/g, "</button><br>")}<div class="row end"><button class="btn" data-close>Kapat</button></div></div>`);
+      $("[data-edit]", d).onclick = () => storyForm(view.story); $("[data-reset]", d).onclick = resetChat; wireFoot(d);
       $$(".btn.quiet", d).forEach((b) => b.addEventListener("click", () => d.close()));
     };
     ({ sohbet: chat, karakterler: cast, kitap: book })[view.tab]($(".body"));
@@ -545,6 +546,11 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     if ($("[data-aiac]", log)) { $("[data-aiac]", log).onclick = () => needKey(); $("[data-aiyok]", log).onclick = () => { pref.set("aiyok", "1"); drawLog(); }; }
     if ($("[data-older]", log)) $("[data-older]", log).onclick = () => { view.limit += PAGE; watchLog(); };
     $$("[data-more]", log).forEach((b) => (b.onclick = () => editMsg(view.msgs.find((m) => m.id === b.dataset.more))));
+  }
+  async function resetChat() {
+    const mine = view, sid = view.sid, busy = Object.keys(view.busy).length; if (busy) return toast("Yapay zekâ yazıyor. Bitince tekrar dene.");
+    if (!(await ask("Sohbet sıfırlansın mı?", "Bütün mesajlar, iç sesler, notlar ve zarlar ikinizin ekranından da kalıcı olarak silinir, geri getirilemez. Kitaba girmemiş mesajlar da gider. Karakterler, mekân, müzik ve kitaptaki bölümler kalır.", "Sohbeti sil"))) return;
+    try { await store.clearChat(sid); if (view === mine) { view.fx = {}; view.liveMood = {}; view.narrTry = 0; } toast("Sohbet sıfırlandı."); } catch (e) { toast(explain(e)); }
   }
   function editMsg(m) {
     const path = `stories/${view.sid}/messages`;

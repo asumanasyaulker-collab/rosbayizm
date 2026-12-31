@@ -46,6 +46,7 @@
         await api.set("stories", sid, { bookedUntil: next });
       },
       async dropChapter(sid, ch) { await api.del(`stories/${sid}/chapters`, ch.id); await api.set("stories", sid, { bookedUntil: ch.from || null }); },
+      async clearChat(sid) { const db = read(); delete db[`stories/${sid}/messages`]; write(db); },
       async deleteStory(sid) { const db = read(); Object.keys(db).forEach((p) => p.startsWith(`stories/${sid}/`) && delete db[p]); delete db.stories[sid]; write(db); }
     };
     return api;
@@ -86,6 +87,10 @@
         t.update(ref("stories", sid), { bookedUntil: next });
       }),
       dropChapter: (sid, ch) => { const b = F.writeBatch(db); b.delete(ref(`stories/${sid}/chapters`, ch.id)); b.update(ref("stories", sid), { bookedUntil: ch.from || null }); return b.commit(); },
+      async clearChat(sid) {
+        const all = (await F.getDocsFromServer(col(`stories/${sid}/messages`))).docs;
+        for (let i = 0; i < all.length; i += 400) { const b = F.writeBatch(db); all.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit(); }
+      },
       async deleteStory(sid) {
         for (const sub of ["messages", "characters", "chapters", "scenes", "typing"]) {
           const all = (await F.getDocs(col(`stories/${sid}/${sub}`))).docs;
