@@ -321,7 +321,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
   function voices() {
     const el = $(".voices"); if (!el) return;
     const v = currentVoice(), key = v.id || v;
-    el.innerHTML = myChars().map((c) => `<button type="button" data-v="${esc(c.id)}" aria-pressed="${c.id === key}"><img alt="" src="${face(c)}">${esc(c.name)}</button>`).join("") +
+    el.innerHTML = myChars().map((c) => `<button type="button" data-v="${esc(c.id)}" aria-pressed="${c.id === key}"><img alt="" src="${face(c, c.id === key ? view.mood : "sakin")}">${esc(c.name)}</button>`).join("") +
       `<button type="button" data-v="narr" aria-pressed="${key === "narr"}">Anlatıcı</button><button type="button" data-v="ooc" aria-pressed="${key === "ooc"}">Karakter dışı</button>` + (myChars().length ? "" : `<button type="button" data-make>Karakter oluştur</button>`);
     $$("[data-v]", el).forEach((b) => (b.onclick = () => { view.voice = b.dataset.v; pref.set("voice-" + view.sid, view.voice); voices(); drawStage(); $(".write textarea").focus(); }));
     if ($("[data-make]", el)) $("[data-make]", el).onclick = () => maker();
@@ -333,7 +333,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     $$("[data-a]", ac).forEach((b) => (b.onclick = () => { view.action = view.action === b.dataset.a ? "" : b.dataset.a; $$("[data-a]", ac).forEach((x) => x.setAttribute("aria-pressed", x.dataset.a === view.action)); if (view.action) view.fx[v.id] = { start: Date.now(), until: Date.now() + 5000, action: view.action }; }));
     const mo = $(".moods"); mo.hidden = !v.id || !!v.image;
     mo.innerHTML = "<span>İfade</span>" + Object.entries(ART.MOODS).map(([k, n]) => `<button type="button" data-m="${k}" aria-pressed="${k === view.mood}">${n}</button>`).join("");
-    $$("[data-m]", mo).forEach((b) => (b.onclick = () => { view.mood = b.dataset.m; $$("[data-m]", mo).forEach((x) => x.setAttribute("aria-pressed", x === b)); drawStage(); }));
+    $$("[data-m]", mo).forEach((b) => (b.onclick = () => { view.mood = b.dataset.m; $$("[data-m]", mo).forEach((x) => x.setAttribute("aria-pressed", x === b)); const fi = $("[aria-pressed=true] img", el); if (fi) fi.src = face(v, view.mood); drawStage(); }));
     $(".write textarea").placeholder = v === "narr" ? "Ne olduğunu anlat" : v === "ooc" ? "Kendi aranızda yazın, kitaba girmez" : `${v.name} olarak yaz`;
   }
   function drawStage() {
@@ -355,14 +355,15 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
       if (!c) { el.innerHTML = ""; return; }
       const cap = `<figcaption>${badge(c.nation, 22)}<b>${esc(c.name)}</b></figcaption>`;
       if (isImg(c.image)) { el.innerHTML = `<img class="own ${c.cutout ? "" : "framed"}" alt="" src="${c.image}">${cap}`; return; }
-      el.innerHTML = `<canvas></canvas>${cap}`; sizeActors();
-      animate($("canvas", el), () => { const k = el._c, l = el._m, [a, t] = acting(k, l), mood = k.owner === user.uid && currentVoice().id === k.id ? view.mood : (l && l.mood) || "sakin"; return [full(k), mood, a, t]; });
+      el.innerHTML = `<canvas></canvas><img class="mug px" alt="">${cap}`; sizeActors(); const mug = $(".mug", el);
+      animate($("canvas", el), () => { const k = el._c, l = el._m, [a, t] = acting(k, l), mood = k.owner === user.uid && currentVoice().id === k.id ? view.mood : (l && l.mood) || "sakin"; if (mug._m !== mood || mug._k !== k) { mug._m = mood; mug._k = k; mug.src = portrait(k, mood); } return [full(k), mood, a, t]; });
     };
     const mineLast = me && lastOf((m) => m.char === me.id);
     slot(".actor-slot.l", them, them && lastOf((m) => m.char === them.id), !last || last.by !== user.uid);
     slot(".actor-slot.r", me, mineLast, !last || last.by === user.uid);
   }
-  function sizeActors() { $$(".actor-slot canvas").forEach((c) => { const el = c.parentNode, wide = innerWidth > 1100, k = wide ? Math.max(2, Math.min(6, Math.floor(el.clientHeight / ART.H), Math.round(el.clientWidth / 74))) : Math.max(2, Math.floor(el.clientHeight / 100)); c.style.width = ART.W * k + "px"; c.style.height = ART.H * k + "px"; c.style.marginTop = wide ? "" : -10 * k + "px"; }); }
+  // Dar ekranda karakter baştan ayağa sığar: diz çökünce ya da eli kalkınca da görünür
+  function sizeActors() { const dpr = devicePixelRatio || 1; $$(".actor-slot canvas").forEach((c) => { const el = c.parentNode, wide = innerWidth > 1100, k = wide ? Math.max(2, Math.min(6, Math.floor(el.clientHeight / ART.H), Math.round(el.clientWidth / 74))) : Math.max(0.75, Math.floor(((el.clientHeight - 34) / 164) * dpr) / dpr); c.style.width = ART.W * k + "px"; c.style.height = ART.H * k + "px"; }); }
   window.addEventListener("resize", sizeActors);
   function drawTyping() { const t = $(".typing"); if (t) t.innerHTML = view.typing ? `<span>${esc(view.typing)} yazıyor…</span>` : ""; }
 
