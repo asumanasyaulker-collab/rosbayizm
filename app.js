@@ -1,0 +1,642 @@
+(function () {
+  "use strict";
+  const CFG = window.CONFIG || {}, SITE = CFG.siteAdi || "İki Kalem";
+  const app = document.getElementById("app"), toastEl = document.getElementById("toast");
+  const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+  const CHAPTER_CHARS = 40000, PAGE = 100;
+  let store, user = null, stories = null, view = {}, unsubs = [], storiesUnsub = null;
+
+  /* ---------- Yardımcılar ---------- */
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const $ = (q, el = document) => el.querySelector(q);
+  const $$ = (q, el = document) => [...el.querySelectorAll(q)];
+  const fmt = (s) => esc(s).replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+  const pref = { get(k) { try { return localStorage.getItem("ikikalem-" + k) || ""; } catch { return ""; } }, set(k, v) { try { localStorage.setItem("ikikalem-" + k, v); } catch {} } };
+  let toastT;
+  function toast(t) { toastEl.textContent = t; toastEl.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("on"), 4500); }
+  function explain(e) {
+    const c = (e && e.code) || "";
+    if (c.includes("permission-denied")) return "Firebase izin vermedi. firestore.rules içindeki e-postalarla giriş yaptığın e-posta aynı mı, kuralları yayınladın mı?";
+    if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return "E-posta veya şifre yanlış.";
+    if (c.includes("too-many-requests")) return "Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar dene.";
+    if (c.includes("network") || c.includes("unavailable")) return "Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.";
+    if (c.includes("resource-exhausted")) return "Firebase'in günlük ücretsiz sınırı doldu. Yarın kendiliğinden açılır.";
+    return (e && e.message) || "Bir şey ters gitti.";
+  }
+  const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { console.error(e); toast(explain(e)); } };
+  const isImg = (s) => typeof s === "string" && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s);
+  const full = (c) => ({ ...((c && c.look) || {}), nation: c && c.nation });
+  const portrait = (c, mood) => (c && isImg(c.image) ? c.image : ART.bust(full(c), mood || "sakin"));
+  const face = (c, mood) => (c && isImg(c.image) ? c.image : ART.face(full(c), mood || "sakin"));
+  function placeBg(sc) {
+    if (sc && sc.custom) { const f = (view.scenes || []).find((x) => x.id === sc.custom); if (f && isImg(f.image)) return f.image; }
+    return ART.scene(ART.SCENES[sc && sc.id] ? sc.id : "kiyi", sc && sc.time);
+  }
+  const setBg = (el, sc) => { const u = placeBg(sc); el.style.backgroundImage = `url("${u}")`; if (el.matches(".backdrop,.lobby")) { if (u.startsWith("data:")) el.dataset.photo = 1; else delete el.dataset.photo; el.style.imageRendering = el.dataset.photo ? "auto" : ""; fit(el); } };
+  const placeName = (sc) => (sc.name || ART.SCENES[sc.id] || "Yeni mekân") + (sc.custom ? "" : ", " + (ART.TIMES[sc.time] || "Tutulma").toLocaleLowerCase("tr"));
+  function nameColor(c) {
+    const n = c && ART.NATIONS[c.nation]; let h = n ? n[2] : ((c && c.look) || {}).liningColor; if (!/^#[0-9a-f]{6}$/i.test(h || "")) h = "#d8ad5c";
+    let p = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); while (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2] < 150) p = p.map((v) => v + (255 - v) * 0.12);
+    return `rgb(${p.map(Math.round).join(",")})`;
+  }
+  const badge = (id, size) => (ART.NATIONS[id] ? `<span class="sig" style="color:${ART.NATIONS[id][2]}">${ART.sigil(id, size)}</span>` : "");
+  // Canlı karakterler: saniyede 8 kare
+  const calm = matchMedia("(prefers-reduced-motion: reduce)"), live = new Set();
+  function animate(cv, get) { live.add({ cv, get, t0: Date.now() }); tickOne([...live].pop()); }
+  function tickOne(o) { const [look, mood, action, start] = get2(o); ART.draw(o.cv, look, mood, action, calm.matches ? 6 : Math.floor((Date.now() - (start || o.t0)) / 125)); }
+  const get2 = (o) => o.get();
+  setInterval(() => { if (document.hidden) return; live.forEach((o) => { if (!o.cv.isConnected) return live.delete(o); if (!calm.matches || o.once !== o.get().join()) { o.once = calm.matches ? o.get().join() : ""; tickOne(o); } }); }, 125);
+  // Piksel arka planı tam katlarla büyüt
+  function fit(el) { const r = el.getBoundingClientRect(), k = Math.max(1, Math.ceil(Math.max(r.width / 480, r.height / 270))); el.style.backgroundSize = el.dataset.photo ? "cover" : `${480 * k}px ${270 * k}px`; }
+  window.addEventListener("resize", () => $$(".backdrop,.lobby").forEach(fit));
+  const clock = (ms) => new Date(ms).toLocaleTimeString("tr", { hour: "2-digit", minute: "2-digit" });
+  const hourTime = () => { const h = new Date().getHours(); return h < 6 || h >= 20 ? "gece" : h >= 17 ? "aksam" : "gunduz"; };
+
+  function dialog(html, cls = "") {
+    const d = document.createElement("dialog"); d.className = cls; d.innerHTML = html; document.body.append(d);
+    d.addEventListener("close", () => d.remove());
+    d.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) d.close(); });
+    d.showModal(); return d;
+  }
+  function ask(title, text, yes) {
+    return new Promise((res) => {
+      const d = dialog(`<div class="dlg"><h2>${esc(title)}</h2><p>${esc(text)}</p><div class="row end"><button class="btn" data-close>Vazgeç</button><button class="btn main" data-yes>${esc(yes)}</button></div></div>`);
+      let ok = false; $("[data-yes]", d).onclick = () => { ok = true; d.close(); };
+      d.addEventListener("close", () => res(ok));
+    });
+  }
+  async function shrink(file, side, type, maxLen) {
+    if (!file || !/^image\//.test(file.type)) throw new Error("Bu dosya bir resim değil.");
+    const url = URL.createObjectURL(file);
+    try {
+      const im = new Image(); im.src = url;
+      try { await im.decode(); } catch { throw new Error("Bu resim açılamadı. JPG veya PNG dene."); }
+      let s = Math.min(1, side / Math.max(im.width, im.height)), out = "";
+      for (let i = 0; i < 10; i++, s *= 0.8) {
+        const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * s)); c.height = Math.max(1, Math.round(im.height * s));
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        out = c.toDataURL(type, 0.78); if (out.length <= maxLen) return out;
+      }
+      throw new Error("Resim çok büyük. Daha küçük bir resim dene.");
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function pickFile() { return new Promise((r) => { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*"; i.onchange = () => r(i.files[0]); i.click(); }); }
+
+  /* ---------- Yönlendirme ---------- */
+  const go = (sid, tab) => { location.hash = sid ? `#/${sid}/${tab || "sohbet"}` : "#/"; };
+  function stop() { unsubs.forEach((u) => u()); unsubs = []; view = {}; }
+  function route() {
+    if (!user) return login();
+    const [, sid, tab] = location.hash.split("/");
+    if (!sid) { stop(); return lobby(); }
+    if (view.sid !== sid) { stop(); openStory(sid); }
+    view.tab = ["sohbet", "karakterler", "kitap"].includes(tab) ? tab : "sohbet";
+    if (view.story) frame(); else storyChanged();
+  }
+
+  const porch = () => `<div class="banners" aria-hidden="true">${Object.entries(ART.NATIONS).filter(([k]) => k !== "ada").map(([k, n]) => `<span style="background:${n[2]}">${ART.sigil(k, 33)}</span>`).join("")}</div><canvas class="actor l"></canvas><canvas class="actor r"></canvas>`;
+  function wake() { animate($(".actor.l"), () => [ART.PRESETS.kumandan[1], "sakin", "", 0]); animate($(".actor.r"), () => [ART.PRESETS.ortulu[1], "sakin", "", 0]); }
+  const WORLD = "Yedi ölümcül günah, yedi büyük ülkeyi temsil eder: Ira (öfke), Superbia (kibir), Avaritia (açgözlülük), Luxuria (şehvet), Invidia (haset), Gula (oburluk), Acedia (tembellik).\n\nIra en güçlü ülkedir ve anakaradaki diğer ülkelerin birkaçını sömürgesi yapmıştır.\n\nAcedia hiç kan dökmeden ülkesinden vazgeçince prens isyan çıkarır ve herkesin sürüldüğü adada yeni bir krallık kurmaya karar verir.\n\nHava: Karanlık orta çağ, çöllerle kaplı bir evrende bir ada ülkesi.";
+  function login() {
+    stop(); document.title = SITE;
+    app.innerHTML = `<main class="lobby login">${porch()}
+      <form class="sheet"><h1>${esc(SITE)}</h1><p>İkinize ait hikâyelere devam etmek için giriş yap.</p>
+      <label class="field">E-posta<input name="mail" type="email" autocomplete="username" required></label>
+      <label class="field">Şifre<input name="pw" type="password" autocomplete="current-password" required></label>
+      <button class="btn main">Giriş yap</button><p class="err" role="alert" hidden></p></form></main>`;
+    setBg($(".lobby"), { id: "kiyi", time: hourTime() }); wake();
+    $("form").onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target, b = $(".btn", f), er = $(".err", f); b.disabled = true; er.hidden = true;
+      try { await store.signIn(f.mail.value.trim(), f.pw.value); } catch (x) { er.textContent = explain(x); er.hidden = false; b.disabled = false; }
+    };
+  }
+
+  function lobby() {
+    document.title = SITE;
+    const list = (stories || []).slice().reverse();
+    app.innerHTML = `<main class="lobby">${porch()}
+      <div class="sheet"><h1>${esc(SITE)}</h1><p>${list.length ? "Hangi hikâyeye devam ediyorsunuz?" : "Henüz hikâyeniz yok. İlkini başlatın."}</p>
+      ${store.demo ? `<p class="demo-note">Deneme modundasın. Yazdıkların sadece bu tarayıcıda kalır. İkinizin de girebilmesi için README dosyasındaki kurulumu yap.</p>` : ""}
+      <ul class="stories">${list.map((s) => `<li><button data-open="${esc(s.id)}"><span>${esc(s.title)}</span></button></li>`).join("")}</ul>
+      <button class="btn main" data-new>Yeni hikâye</button>
+      <div class="lobby-foot"><span class="hint push">${esc(user.name)} olarak girdin</span>${footButtons()}</div></div></main>`;
+    setBg($(".lobby"), { id: "kiyi", time: hourTime() }); wake();
+    $$("[data-open]").forEach((b) => { const s = list.find((x) => x.id === b.dataset.open); setBg(b, s.scene && !s.scene.custom ? s.scene : { id: "arsiv", time: "aksam" }); b.onclick = () => go(s.id); });
+    $("[data-new]").onclick = () => storyForm();
+    wireFoot(app);
+  }
+  const footButtons = () => `<button class="btn quiet" data-settings>Ayarlar</button>` + (store.demo ? `<button class="btn quiet" data-swap>Diğer oyuncuya geç</button>` : `<button class="btn quiet" data-out>Çıkış yap</button>`);
+  function wireFoot(el) {
+    const a = $("[data-settings]", el), b = $("[data-swap]", el), c = $("[data-out]", el);
+    if (a) a.onclick = settings; if (b) b.onclick = () => store.swap(); if (c) c.onclick = guard(() => store.signOut());
+  }
+
+  function storyForm(s) {
+    const d = dialog(`<form method="dialog"><h2>${s ? "Hikâyeyi düzenle" : "Yeni hikâye"}</h2>
+      <label class="field">Hikâyenin adı<input name="title" maxlength="90" required value="${esc(s && s.title)}"></label>
+      <label class="field">Dünya ve kurallar <small>İsteğe bağlı. Tür, dönem, önemli yerler. Yapay zekâ kitabı yazarken bunu da okur.</small><textarea name="notes" rows="7" maxlength="6000">${esc(s ? s.notes : WORLD)}</textarea></label>
+      <div class="row end">${s ? `<button type="button" class="btn quiet danger push" data-del>Hikâyeyi sil</button>` : ""}<button type="button" class="btn" data-close>Vazgeç</button><button class="btn main" value="ok">${s ? "Kaydet" : "Hikâyeyi başlat"}</button></div></form>`);
+    $("form", d).onsubmit = guard(async (e) => {
+      e.preventDefault(); const f = e.target, data = { title: f.title.value.trim(), notes: f.notes.value.trim() }; if (!data.title) return;
+      d.close();
+      if (s) await store.set("stories", s.id, data);
+      else { const id = await store.add("stories", { ...data, scene: { id: "kiyi", time: "gunduz" }, bookedUntil: null }); go(id, "karakterler"); }
+    });
+    if (s) $("[data-del]", d).onclick = guard(async () => {
+      d.close();
+      if (await ask("Hikâye silinsin mi?", `"${s.title}" içindeki bütün mesajlar, karakterler ve kitap bölümleri ikiniz için de kalıcı olarak silinir.`, "Kalıcı olarak sil")) { go(); await store.deleteStory(s.id); toast("Hikâye silindi."); }
+    });
+  }
+
+  function settings() {
+    const d = dialog(`<form method="dialog"><h2>Ayarlar</h2>
+      <label class="field">Görünen adın<input name="name" maxlength="40" value="${esc(user.name)}"></label>
+      <label class="field">Gemini API anahtarı <small>NPC'leri konuşturmak ve kitap bölümlerini sitenin içinden yazdırmak için. Google AI Studio'dan ücretsiz alınır ve sadece bu tarayıcıda saklanır. Ücretsiz kullanımda Google, gönderilen metinleri ürünlerini geliştirmek için kullanabilir.</small><input name="key" type="password" autocomplete="off" value="${esc(pref.get("key"))}"></label>
+      <label class="field">Yapay zekâ modeli<input name="model" list="models" value="${esc(pref.get("model") || MODELS[0])}"></label><datalist id="models">${MODELS.map((m) => `<option value="${m}">`).join("")}</datalist>
+      <div class="row end"><button type="button" class="btn" data-close>Vazgeç</button><button class="btn main">Kaydet</button></div></form>`);
+    $("form", d).onsubmit = guard(async (e) => {
+      e.preventDefault(); const f = e.target, n = f.elements.name.value.trim();
+      pref.set("key", f.key.value.trim()); pref.set("model", f.model.value.trim()); d.close();
+      if (n && n !== user.name) { await store.setName(n); user.name = n; }
+      toast("Ayarlar kaydedildi."); route();
+    });
+  }
+
+  /* ---------- Hikâye ---------- */
+  function openStory(sid) {
+    view = { sid, limit: PAGE, chars: [], scenes: [], msgs: null, chapters: [], voice: pref.get("voice-" + sid), mood: "sakin", page: null, seenTyping: false, fx: {}, action: "", typN: {}, busy: {} };
+    app.innerHTML = `<p class="loading">Hikâye açılıyor…</p>`;
+    const p = `stories/${sid}/`, mine = view;
+    const w = (path, o, cb) => unsubs.push(store.watch(p + path, o, (r) => { if (view === mine) cb(r); }, (e) => toast(explain(e))));
+    w("characters", {}, (r) => { view.chars = r; if (view.tab === "karakterler") frame(); else if (view.tab === "sohbet") { voices(); drawLog(); } });
+    w("scenes", {}, (r) => { view.scenes = r; if (view.tab === "sohbet") drawStage(); });
+    w("chapters", {}, (r) => { const n = view.chapters.length; view.chapters = r; if (view.tab === "kitap" && !view.draft) { if (n !== r.length) view.page = r.length ? r.length - 1 : null; frame(); } else if (view.tab === "sohbet") drawLog(); });
+    w("typing", {}, (r) => {
+      r.filter((x) => x.id !== user.uid).forEach((o) => {
+        if (view.seenTyping && o.n && o.n !== view.typN[o.id]) { view.typing = o.name; drawTyping(); clearTimeout(view.typT); view.typT = setTimeout(() => { if (view === mine) { view.typing = ""; drawTyping(); } }, o.id === "npc" ? 20000 : 6000); }
+        view.typN[o.id] = o.n;
+      });
+      view.seenTyping = true;
+    });
+    watchLog();
+  }
+  let logUnsub;
+  function watchLog() {
+    if (logUnsub) logUnsub();
+    const mine = view;
+    logUnsub = store.watch(`stories/${view.sid}/messages`, { last: view.limit }, (r) => {
+      if (view !== mine) return;
+      const newest = r[r.length - 1], prev = view.msgs && view.msgs[view.msgs.length - 1];
+      if (view.msgs && newest && (!prev || newest.id !== prev.id) && newest.by !== user.uid) { view.typing = ""; if (document.hidden) { view.unread = (view.unread || 0) + 1; title(); } }
+      if (view.msgs && newest && (!prev || newest.at > prev.at)) r.filter((m) => m.kind === "ic" && !m.edited && (!prev || m.at > prev.at || m.id === newest.id)).forEach((m) => { perform(m); if (m.ask && m.by !== user.uid && pref.get("key")) askNpcs(m.ask); });
+      view.msgs = r; if (view.tab === "sohbet") { drawTyping(); drawLog(); drawStage(); }
+    }, (e) => toast(explain(e)));
+    unsubs.push(logUnsub);
+  }
+  function perform(m) { if (view.fx[m.char] && view.fx[m.char].id === m.id) return; const t = Date.now(), len = Math.min(7000, 1300 + m.text.length * 45), a = ART.ACTIONS[m.action]; view.fx[m.char] = { id: m.id, start: t, until: t + (a ? (a[2] ? Infinity : 4500) : len), action: a ? m.action : "konus" }; }
+  function acting(c, last) { const f = view.fx[c.id]; if (f) { if (Date.now() < f.until) return [f.action, f.start]; return ["", 0]; } const a = last && ART.ACTIONS[last.action]; return a && a[2] ? [last.action, 1] : ["", 0]; }
+  function title() { if (view.story) document.title = (view.unread ? `(${view.unread}) ` : "") + view.story.title; }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && view.unread) { view.unread = 0; title(); } });
+
+  function storyChanged() {
+    if (!view.sid || !stories) return;
+    const s = stories.find((x) => x.id === view.sid);
+    if (!s) { app.innerHTML = `<main class="lobby"><div class="sheet"><h1>Bulunamadı</h1><p>Bu hikâye silinmiş ya da bağlantı yanlış.</p><button class="btn main">Hikâyelere dön</button></div></main>`; $(".btn").onclick = () => go(); return; }
+    const first = !view.story, old = view.story; view.story = s; title();
+    if (first) return frame();
+    if (old.title !== s.title) $(".bar h1").textContent = s.title;
+    if (view.tab === "sohbet") drawStage();
+  }
+
+  function frame() {
+    if (!view.story) return;
+    const tabs = { sohbet: "Sohbet", karakterler: "Karakterler", kitap: "Kitap" };
+    if (view.shown === "sohbet" && $(".write textarea")) view.text = $(".write textarea").value;
+    view.shown = view.tab;
+    app.innerHTML = `<div class="story"><header class="bar"><button data-home>Hikâyeler</button><h1>${esc(view.story.title)}</h1>
+      <nav aria-label="Hikâye bölümleri">${Object.entries(tabs).map(([k, v]) => `<button data-tab="${k}" ${k === view.tab ? 'aria-current="page"' : ""}>${v}</button>`).join("")}</nav>
+      ${view.tab === "sohbet" ? `<button data-place>Mekân</button>` : ""}<button data-menu>Menü</button></header><div class="body" style="display:contents"></div></div>`;
+    $("[data-home]").onclick = () => go();
+    $$("[data-tab]").forEach((b) => (b.onclick = () => go(view.sid, b.dataset.tab)));
+    if ($("[data-place]")) $("[data-place]").onclick = places;
+    $("[data-menu]").onclick = () => {
+      const d = dialog(`<div class="dlg"><h2>${esc(view.story.title)}</h2><button class="btn quiet" data-edit>Hikâyeyi düzenle</button><br>${footButtons().replace(/<\/button>/g, "</button><br>")}<div class="row end"><button class="btn" data-close>Kapat</button></div></div>`);
+      $("[data-edit]", d).onclick = () => storyForm(view.story); wireFoot(d);
+      $$(".btn.quiet", d).forEach((b) => b.addEventListener("click", () => d.close()));
+    };
+    ({ sohbet: chat, karakterler: cast, kitap: book })[view.tab]($(".body"));
+  }
+
+  /* ---------- Sohbet ---------- */
+  function chat(root) {
+    root.innerHTML = `<main class="stage"><div class="backdrop"></div><figure class="actor-slot l" style="margin:0"></figure><section class="chat"><div class="log" tabindex="0" role="log" aria-label="Mesajlar"></div><div class="typing" aria-live="polite"></div>
+      <form class="composer"><div class="voices" role="group" aria-label="Kim olarak yazıyorsun"></div><div class="moods" role="group" aria-label="Yüz ifadesi"></div><div class="moods acts" role="group" aria-label="Eylem"></div><div class="moods npcs" role="group" aria-label="NPC konuştur"></div><div class="write"><textarea rows="1" maxlength="8000" aria-label="Mesajın"></textarea><button class="btn main">Gönder</button></div></form></section><figure class="actor-slot r" style="margin:0"></figure></main>`;
+    const ta = $("textarea", root), form = $("form", root);
+    const grow = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; };
+    ta.value = view.text || "";
+    let lastPing = 0;
+    ta.oninput = () => { grow(); if (ta.value && Date.now() - lastPing > 4000) { lastPing = Date.now(); store.set(`stories/${view.sid}/typing`, user.uid, { n: lastPing, name: user.name, createdAt: 1 }).catch(() => {}); } };
+    ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(hover: none)").matches) { e.preventDefault(); form.requestSubmit(); } };
+    form.onsubmit = (e) => {
+      e.preventDefault(); const v = currentVoice(), act = v.id ? view.action : "", text = ta.value.trim() || (act ? `*${ART.ACTIONS[act][1]}*` : ""); if (!text) return;
+      const base = { by: user.uid, byName: user.name, text };
+      const m = v === "narr" ? { ...base, kind: "narr" } : v === "ooc" ? { ...base, kind: "ooc" } : { ...base, kind: "ic", char: v.id, charName: v.name, mood: view.mood, ...(act ? { action: act } : {}) };
+      if (act) { view.action = ""; voices(); }
+      const called = v === "ooc" ? [] : wanted(text), hasKey = !!pref.get("key");
+      if (called.length && !hasKey) m.ask = called.map((c) => c.id);
+      ta.value = ""; view.text = ""; grow(); view.stick = true; lastPing = 0; ta.focus();
+      store.add(`stories/${view.sid}/messages`, m).then(() => called.length && hasKey && askNpcs(called.map((c) => c.id), m)).catch((x) => { if (!ta.value) { ta.value = text; grow(); } toast("Mesaj gönderilemedi. " + explain(x)); });
+    };
+    view.stick = true; view.bgKey = null; voices(); grow(); drawStage(); drawTyping(); drawLog();
+  }
+  const myChars = () => view.chars.filter((c) => c.owner === user.uid);
+  /* ---------- NPC'ler ---------- */
+  const npcs = () => view.chars.filter((c) => c.owner === "npc");
+  function needKey() { toast("NPC'leri konuşturmak için Ayarlar'a Gemini anahtarı ekle."); settings(); }
+  // Mesaj hangi NPC'leri konuşturmalı?
+  function wanted(text) {
+    // Tam ad, kesme işaretli ek ("Borak'a") ya da büyük harfle başlayıp kısa ek alan ad ("Borakı") sayılır
+    const words = [...text.matchAll(/([\p{L}\p{N}]+)(['’]?)/gu)].map((m) => ({ low: m[1].toLocaleLowerCase("tr"), big: m[1][0] !== m[1][0].toLocaleLowerCase("tr") }));
+    const hit = npcs().filter((c) => c.when !== "cagir" && c.name.toLocaleLowerCase("tr").split(/[^\p{L}\p{N}]+/u).some((w) => w.length > 2 && words.some((x) => x.low === w || (x.big && x.low.startsWith(w) && x.low.length - w.length <= 3 && w.length > 3))));
+    return [...hit, ...npcs().filter((c) => c.when === "kendi" && !hit.includes(c))].slice(0, 2);
+  }
+  function npcPrompt(c, forced) {
+    const name = (m) => (view.chars.find((x) => x.id === m.char) || {}).name || m.charName;
+    const log = view.msgs.filter((m) => m.kind !== "ooc").slice(-40).map((m) => (m.kind === "scene" ? `[MEKÂN: ${m.text}]` : m.kind === "narr" ? `[ANLATICI] ${m.text}` : `${name(m)}: ${ART.ACTIONS[m.action] && !m.text.includes(ART.ACTIONS[m.action][1]) ? `*${ART.ACTIONS[m.action][1]}* ` : ""}${m.text}`));
+    const land = (x) => (ART.NATIONS[x.nation] ? ` (${ART.NATIONS[x.nation][0]}, ${ART.NATIONS[x.nation][1].toLocaleLowerCase("tr")})` : ""), players = view.chars.filter((x) => x.owner !== "npc");
+    return `Bir rol yapma hikâyesinde "${c.name}" adlı yan karakteri (NPC) canlandırıyorsun. Diğer karakterleri gerçek insanlar oynuyor.
+
+KİMSİN: ${c.name}${land(c)}
+${c.bio || "Hakkında bilgi verilmemiş; hikâyeye uygun, tutarlı bir kişilik benimse."}
+
+Kurallar:
+- Yalnızca ${c.name} olarak yaz. Oyuncuların karakterlerinin (${players.map((x) => x.name).join(", ") || "oyuncular"}) ne söylediğine, yaptığına ya da hissettiğine asla karar verme.
+- Türkçe yaz; sohbet başka bir dildeyse o dilde yaz. 1-4 cümle yeter, sohbet mesajı gibi olsun.
+- Hareketleri *yıldız* arasına al. Konuşmayı düz yaz. Mesajın başına adını yazma.
+- Kendi çıkarın, korkun ve sırların olsun. Herkesi onaylama; kişiliğine göre itiraz et, yalan söyle, pazarlık yap ya da sus.
+- Yalnızca ${c.name} adlı karakterin bilebileceği şeyleri bil. Anlatıcının sana dair yazdıklarına uy.
+- Hikâyenin sonucunu tek başına değiştirecek büyük olaylar yaratma; oyunculara cevap verecek alan bırak.
+- Söylediklerini tekrarlama, sahneyi ileri taşı.
+${forced ? "- Oyuncular şimdi senin konuşmanı istedi; mutlaka bir şey söyle ya da yap." : `- ${c.name} bu sahnede yoksa ya da söyleyecek bir şeyi yoksa "text" alanını boş bırak.`}
+
+HİKÂYE: ${view.story.title}
+${view.story.notes ? `DÜNYA:\n${view.story.notes}\n` : ""}
+DİĞER KARAKTERLER:
+${view.chars.filter((x) => x.id !== c.id).map((x) => `- ${x.name}${land(x)}${x.owner === "npc" ? " [NPC]" : ""}: ${(x.bio || "bilgi yok").slice(0, 600)}`).join("\n") || "- yok"}
+${view.chapters.length ? `\nDAHA ÖNCE OLANLAR:\n${view.chapters.slice(-6).map((x) => `- ${x.summary || x.title}`).join("\n")}\n` : ""}
+ŞU ANKİ MEKÂN: ${placeName(view.story.scene || {})}
+
+SON KONUŞMALAR:
+${log.join("\n") || "(henüz kimse konuşmadı)"}
+KONUŞMALARIN SONU
+
+Yalnızca şu JSON'u ver:
+{"text": "mesajın", "mood": "${Object.keys(ART.MOODS).join(" | ")}", "action": "${Object.keys(ART.ACTIONS).filter((k) => k !== "konus").join(" | ")} ya da boş"}
+Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus").map(([k, n]) => `${k} = ${n[1]}`).join(", ")}. Eylemi yalnızca gerçekten uyuyorsa seç.`;
+  }
+  function parseNpc(raw, c) {
+    let j; const t = raw.replace(/^\s*```\w*|```\s*$/g, "").trim(); try { j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { throw new Error(`${c.name} anlaşılmaz bir cevap verdi. Tekrar dene.`); }
+    let text = String(j.text || "").trim().slice(0, 3000); if (text.toLocaleLowerCase("tr").startsWith(c.name.toLocaleLowerCase("tr") + ":")) text = text.slice(c.name.length + 1).trim();
+    return { text, mood: ART.MOODS[j.mood] ? j.mood : "sakin", action: ART.ACTIONS[j.action] ? j.action : "" };
+  }
+  async function askNpcs(ids, after, forced) {
+    const mine = view, path = `stories/${view.sid}/`;
+    for (const id of ids) {
+      const c = npcs().find((x) => x.id === id); if (!c || mine.busy[id]) continue;
+      mine.busy[id] = true; voices(); view.typing = c.name; drawTyping();
+      store.set(path + "typing", "npc", { n: Date.now(), name: c.name, createdAt: 1 }).catch(() => {});
+      try {
+        for (let i = 0; after && i < 20 && !(mine.msgs || []).some((m) => m.by === after.by && m.text === after.text); i++) await new Promise((r) => setTimeout(r, 100)); // son mesaj listeye düşsün
+        const r = parseNpc(await gemini(npcPrompt(c, forced), { json: true }), c); if (view !== mine) return;
+        if (r.text) await store.add(path + "messages", { kind: "ic", by: "npc", byName: c.name, char: c.id, charName: c.name, text: r.text, mood: r.mood, ...(r.action ? { action: r.action } : {}) });
+        else if (forced) toast(`${c.name} şu an sessiz kalmayı seçti.`);
+      } catch (e) { console.error(e); toast(explain(e)); }
+      finally { delete mine.busy[id]; if (view === mine) { view.typing = ""; drawTyping(); voices(); } }
+    }
+  }
+  function currentVoice() {
+    if (view.voice === "narr" || view.voice === "ooc") return view.voice;
+    return myChars().find((c) => c.id === view.voice) || myChars()[0] || "narr";
+  }
+  function voices() {
+    const el = $(".voices"); if (!el) return;
+    const v = currentVoice(), key = v.id || v;
+    el.innerHTML = myChars().map((c) => `<button type="button" data-v="${esc(c.id)}" aria-pressed="${c.id === key}"><img alt="" src="${face(c)}">${esc(c.name)}</button>`).join("") +
+      `<button type="button" data-v="narr" aria-pressed="${key === "narr"}">Anlatıcı</button><button type="button" data-v="ooc" aria-pressed="${key === "ooc"}">Karakter dışı</button>` + (myChars().length ? "" : `<button type="button" data-make>Karakter oluştur</button>`);
+    $$("[data-v]", el).forEach((b) => (b.onclick = () => { view.voice = b.dataset.v; pref.set("voice-" + view.sid, view.voice); voices(); drawStage(); $(".write textarea").focus(); }));
+    if ($("[data-make]", el)) $("[data-make]", el).onclick = () => maker();
+    const np = $(".npcs"), ns = npcs(); np.hidden = !ns.length;
+    np.innerHTML = "<span>NPC</span>" + ns.map((c) => `<button type="button" data-npc="${esc(c.id)}" title="${esc(c.name)} konuşsun" ${view.busy[c.id] ? "disabled" : ""}><img alt="" src="${face(c)}">${esc(c.name)}${view.busy[c.id] ? " düşünüyor…" : ""}</button>`).join("");
+    $$("[data-npc]", np).forEach((b) => (b.onclick = () => (pref.get("key") ? askNpcs([b.dataset.npc], null, true) : needKey())));
+    const ac = $(".acts"); ac.hidden = !v.id;
+    ac.innerHTML = "<span>Eylem</span>" + Object.entries(ART.ACTIONS).map(([k, n]) => `<button type="button" data-a="${k}" aria-pressed="${k === view.action}">${n[0]}</button>`).join("");
+    $$("[data-a]", ac).forEach((b) => (b.onclick = () => { view.action = view.action === b.dataset.a ? "" : b.dataset.a; $$("[data-a]", ac).forEach((x) => x.setAttribute("aria-pressed", x.dataset.a === view.action)); if (view.action) view.fx[v.id] = { start: Date.now(), until: Date.now() + 5000, action: view.action }; }));
+    const mo = $(".moods"); mo.hidden = !v.id || !!v.image;
+    mo.innerHTML = "<span>İfade</span>" + Object.entries(ART.MOODS).map(([k, n]) => `<button type="button" data-m="${k}" aria-pressed="${k === view.mood}">${n}</button>`).join("");
+    $$("[data-m]", mo).forEach((b) => (b.onclick = () => { view.mood = b.dataset.m; $$("[data-m]", mo).forEach((x) => x.setAttribute("aria-pressed", x === b)); drawStage(); }));
+    $(".write textarea").placeholder = v === "narr" ? "Ne olduğunu anlat" : v === "ooc" ? "Kendi aranızda yazın, kitaba girmez" : `${v.name} olarak yaz`;
+  }
+  function drawStage() {
+    const bd = $(".backdrop"); if (!bd) return;
+    const sc = view.story.scene || {}, key = JSON.stringify(sc) + view.scenes.length;
+    if (key !== view.bgKey) {
+      if (view.bgKey) { const next = bd.cloneNode(); next.style.opacity = 0; bd.after(next); setBg(next, sc); next.offsetWidth; next.style.opacity = 1; setTimeout(() => bd.remove(), 950); bd.className = "old"; bd.style.cssText += ";position:absolute;inset:0;image-rendering:pixelated;background-position:center"; }
+      else setBg(bd, sc);
+      view.bgKey = key;
+    }
+    const ics = (view.msgs || []).filter((m) => m.kind === "ic"), last = ics[ics.length - 1];
+    const lastOf = (f) => [...ics].reverse().find(f);
+    const other = lastOf((m) => m.by !== user.uid && view.chars.some((c) => c.id === m.char)), v = currentVoice();
+    const me = v.id ? v : view.chars.find((c) => c.id === (lastOf((m) => m.by === user.uid) || {}).char) || myChars()[0];
+    const them = other ? view.chars.find((c) => c.id === other.char) : view.chars.find((c) => c.owner !== user.uid && c.owner !== "npc");
+    const slot = (q, c, m, on) => {
+      const el = $(q), key = c ? c.id + (c.image ? c.image.length : "") + c.name + c.nation : ""; el._c = c; el._m = m; el.classList.toggle("speaking", !!on);
+      if (el._h === key) return; el._h = key;
+      if (!c) { el.innerHTML = ""; return; }
+      const cap = `<figcaption>${badge(c.nation, 22)}<b>${esc(c.name)}</b></figcaption>`;
+      if (isImg(c.image)) { el.innerHTML = `<img class="own ${c.cutout ? "" : "framed"}" alt="" src="${c.image}">${cap}`; return; }
+      el.innerHTML = `<canvas></canvas>${cap}`; sizeActors();
+      animate($("canvas", el), () => { const k = el._c, l = el._m, [a, t] = acting(k, l), mood = k.owner === user.uid && currentVoice().id === k.id ? view.mood : (l && l.mood) || "sakin"; return [full(k), mood, a, t]; });
+    };
+    const mineLast = me && lastOf((m) => m.char === me.id);
+    slot(".actor-slot.l", them, them && lastOf((m) => m.char === them.id), !last || last.by !== user.uid);
+    slot(".actor-slot.r", me, mineLast, !last || last.by === user.uid);
+  }
+  function sizeActors() { $$(".actor-slot canvas").forEach((c) => { const el = c.parentNode, wide = innerWidth > 1100, k = wide ? Math.max(2, Math.min(6, Math.floor(el.clientHeight / ART.H), Math.round(el.clientWidth / 74))) : Math.max(2, Math.floor(el.clientHeight / 100)); c.style.width = ART.W * k + "px"; c.style.height = ART.H * k + "px"; c.style.marginTop = wide ? "" : -10 * k + "px"; }); }
+  window.addEventListener("resize", sizeActors);
+  function drawTyping() { const t = $(".typing"); if (t) t.innerHTML = view.typing ? `<span>${esc(view.typing)} yazıyor…</span>` : ""; }
+
+  function drawLog() {
+    const log = $(".log"); if (!log || !view.msgs) return;
+    const near = view.stick || log.scrollHeight - log.scrollTop - log.clientHeight < 120, keep = log.scrollHeight - log.scrollTop;
+    const marks = view.chapters.map((c, i) => ({ at: +(c.until && c.until.toMillis ? c.until.toMillis() : c.until || 0), n: i + 1 }));
+    let h = view.msgs.length >= view.limit ? `<button class="btn" data-older style="align-self:center">Daha eski mesajlar</button>` : "", prev = null;
+    if (!view.msgs.length) h += `<p class="mark">${myChars().length ? "İlk cümleyi yaz, hikâye başlasın. Hareketleri *yıldız* arasına alabilirsin." : "Önce bir karakter oluştur ya da anlatıcı olarak başla."}</p>`;
+    view.msgs.forEach((m) => {
+      const passed = marks.filter((k) => prev && prev.at <= k.at && m.at > k.at); passed.forEach((k) => (h += `<p class="mark ended">${k.n}. bölüm burada bitti</p>`));
+      if (m.kind === "scene") h += `<p class="mark">${esc(m.text)}</p>`;
+      else {
+        const mine = m.by === user.uid, c = m.kind === "ic" ? view.chars.find((x) => x.id === m.char) : null;
+        const run = prev && prev.kind === m.kind && prev.by === m.by && prev.char === m.char && m.at - prev.at < 600000 && !passed.length;
+        h += `<div class="msg ${m.kind} ${mine && m.kind !== "narr" ? "mine" : ""}">` + (m.kind === "ic" ? `<img class="face" alt="" src="${face(c, m.mood)}">` : "") +
+          `<div class="bubble">${m.kind === "ic" && !run ? `<b style="color:${nameColor(c)}">${esc((c && c.name) || m.charName)}</b>` : m.kind === "ooc" && !run ? `<b>${esc(m.byName)}, karakter dışı</b>` : ""}${m.kind === "ic" && ART.ACTIONS[m.action] && m.text !== `*${ART.ACTIONS[m.action][1]}*` ? `<span class="act">${ART.ACTIONS[m.action][1]}</span>` : ""}<span class="t">${fmt(m.text)}</span> <time>${m.edited ? "düzenlendi, " : ""}${m.at ? clock(m.at) : ""}</time></div>` +
+          (mine || m.by === "npc" ? `<button class="more" data-more="${esc(m.id)}" aria-label="Mesaj seçenekleri">⋯</button>` : "") + `</div>`;
+      }
+      prev = m;
+    });
+    const tail = marks[marks.length - 1]; if (tail && prev && prev.at <= tail.at) h += `<p class="mark ended">${tail.n}. bölüm burada bitti</p>`;
+    log.innerHTML = h;
+    log.scrollTop = near ? log.scrollHeight : log.scrollHeight - keep; view.stick = false;
+    if ($("[data-older]", log)) $("[data-older]", log).onclick = () => { view.limit += PAGE; watchLog(); };
+    $$("[data-more]", log).forEach((b) => (b.onclick = () => editMsg(view.msgs.find((m) => m.id === b.dataset.more))));
+  }
+  function editMsg(m) {
+    const path = `stories/${view.sid}/messages`;
+    const d = dialog(`<form method="dialog"><h2>Mesajı düzenle</h2><label class="field">Metin<textarea name="t" rows="6" maxlength="8000">${esc(m.text)}</textarea></label><div class="row end"><button type="button" class="btn quiet danger push" data-del>Mesajı sil</button><button type="button" class="btn" data-close>Vazgeç</button><button class="btn main">Kaydet</button></div></form>`);
+    $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); const t = e.target.t.value.trim(); if (!t) return; d.close(); if (t !== m.text) await store.set(path, m.id, { text: t, edited: true }); });
+    $("[data-del]", d).onclick = guard(async () => { d.close(); if (await ask("Mesaj silinsin mi?", "İkinizin ekranından da kalıcı olarak kalkar.", "Sil")) await store.del(path, m.id); });
+  }
+
+  /* ---------- Mekân ---------- */
+  function places() {
+    const cur = view.story.scene || {}; let time = cur.time || "gunduz";
+    const d = dialog(`<div class="dlg"><h2>Mekân değiştir</h2><div class="opts" role="group" aria-label="Günün saati">${Object.entries(ART.TIMES).map(([k, n]) => `<button data-t="${k}" aria-pressed="${k === time}">${n}</button>`).join("")}</div><div class="places"></div><label class="field">Buranın hikâyedeki adı <small>İsteğe bağlı. Mekânı seçmeden önce yaz, örneğin "Kuzey Kulesi".</small><input maxlength="60" data-name></label><div class="row end"><button class="btn" data-close>Kapat</button></div></div>`, "wide");
+    const choose = guard(async (sc) => {
+      const n = $("[data-name]", d).value.trim(); if (n) sc.name = n; d.close();
+      await store.set("stories", view.sid, { scene: { id: sc.id || null, time: sc.time || null, custom: sc.custom || null, name: sc.name || null } });
+      await store.add(`stories/${view.sid}/messages`, { kind: "scene", by: user.uid, text: placeName(sc), scene: sc });
+    });
+    const draw = () => {
+      const g = $(".places", d);
+      g.innerHTML = Object.entries(ART.SCENES).map(([k, n]) => `<button data-s="${k}" ${!cur.custom && cur.id === k && cur.time === time ? "aria-current=true" : ""}><span>${n}</span></button>`).join("") + view.scenes.map((s) => `<button data-c="${esc(s.id)}" ${cur.custom === s.id ? "aria-current=true" : ""}><span>${esc(s.name)}</span></button>`).join("") + `<button class="add" data-up>Kendi resmini ekle</button>`;
+      $$("[data-s]", g).forEach((b) => { setBg(b, { id: b.dataset.s, time }); b.onclick = () => choose({ id: b.dataset.s, time }); });
+      $$("[data-c]", g).forEach((b) => { const s = view.scenes.find((x) => x.id === b.dataset.c); setBg(b, { custom: s.id }); b.onclick = () => choose({ custom: s.id, name: s.name }); });
+      $("[data-up]", g).onclick = guard(async () => {
+        const f = await pickFile(); if (!f) return;
+        const image = await shrink(f, 1400, "image/jpeg", 700000), name = $("[data-name]", d).value.trim() || f.name.replace(/\.[^.]+$/, "").slice(0, 60);
+        const id = await store.add(`stories/${view.sid}/scenes`, { name, image, by: user.uid });
+        choose({ custom: id, name });
+      });
+    };
+    $$("[data-t]", d).forEach((b) => (b.onclick = () => { time = b.dataset.t; $$("[data-t]", d).forEach((x) => x.setAttribute("aria-pressed", x === b)); draw(); }));
+    draw();
+  }
+
+  /* ---------- Karakterler ---------- */
+  function cast(root) {
+    const mine = myChars(), rest = view.chars.filter((c) => c.owner !== user.uid && c.owner !== "npc");
+    const WHEN = { ad: "adı geçince konuşur", kendi: "kendi karar verince konuşur", cagir: "çağırınca konuşur" };
+    const card = (c) => `<article><div class="portrait"><img alt="${esc(c.name)}" src="${portrait(c)}"></div><h3>${esc(c.name)}</h3>${ART.NATIONS[c.nation] ? `<p class="land">${badge(c.nation, 22)}${ART.NATIONS[c.nation][0]}, ${ART.NATIONS[c.nation][1].toLocaleLowerCase("tr")}</p>` : ""}<p class="owner">${c.owner === "npc" ? "Yapay zekâ, " + (WHEN[c.when] || WHEN.ad) : c.owner === user.uid ? "Senin karakterin" : esc(c.ownerName || "Partnerin") + " oynuyor"}</p><p class="bio">${esc(c.bio)}</p>${c.owner === user.uid || c.owner === "npc" ? `<div><button class="btn quiet" data-ed="${esc(c.id)}" style="margin-left:-8px">Düzenle</button></div>` : ""}</article>`;
+    root.innerHTML = `<main class="page"><div class="page-in"><header><h2>Karakterler</h2><button class="btn main" data-new>Yeni karakter</button></header>` +
+      (mine.length + rest.length ? `<div class="cast">${[...mine, ...rest].map(card).join("")}</div>` : `<p class="empty">Bu hikâyede henüz kimse yok. Yüzünü, saçını, kıyafetini seçip ilk karakterini oluştur.</p>`) +
+      `<header class="second"><h2>NPC'ler</h2><button class="btn main" data-newnpc>Yeni NPC</button></header>` + (npcs().length ? `<div class="cast">${npcs().map(card).join("")}</div>` : `<p class="empty">Muhafız, hancı, saray danışmanı… Yan karakterleri siz tasarlarsınız, yapay zekâ canlandırır.</p>`) +
+      `</div></main>`;
+    $$(".portrait", root).forEach((p) => setBg(p, view.story.scene));
+    $("[data-new]", root).onclick = () => maker(); $("[data-newnpc]", root).onclick = () => maker(null, true);
+    $$("[data-ed]", root).forEach((b) => (b.onclick = () => maker(view.chars.find((c) => c.id === b.dataset.ed))));
+  }
+  function randomLook() {
+    const pick = (a) => a[Math.floor(Math.random() * a.length)], l = {}; Object.keys(ART.OPTIONS).forEach((k) => { if (k !== "extras") l[k] = pick(Object.keys(ART.OPTIONS[k])); }); Object.keys(ART.SWATCHES).forEach((k) => (l[k] = pick(ART.SWATCHES[k])));
+    if (Math.random() < 0.65) l.beard = "yok"; if (Math.random() < 0.5) l.item = "yok"; if (Math.random() < 0.5) l.shoulder = "yok"; l.extras = Math.random() < 0.6 ? [pick(Object.keys(ART.OPTIONS.extras))] : []; return l;
+  }
+  // Düz açık renkli fonu sil: kenarlardan başlayıp fon rengine benzeyen pikselleri saydam yapar
+  function dropBackground(cv) {
+    const x = cv.getContext("2d"), w = cv.width, h = cv.height, im = x.getImageData(0, 0, w, h), d = im.data, px = (i) => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]];
+    for (let i = 3; i < d.length; i += 400) if (d[i] < 20) return true; // zaten saydam
+    const cs = [0, w - 1, (h - 1) * w, h * w - 1, Math.floor(w / 2), Math.floor(h / 2) * w].map(px), m = [0, 1, 2].map((k) => cs.map((c) => c[k]).sort((a, b) => a - b)[3]);
+    if (cs.filter((c) => Math.hypot(c[0] - m[0], c[1] - m[1], c[2] - m[2]) < 26).length < 4) return false; // fon düz değil
+    const seen = new Uint8Array(w * h), st = []; for (let i = 0; i < w; i++) st.push(i, (h - 1) * w + i); for (let i = 0; i < h; i++) st.push(i * w, i * w + w - 1);
+    while (st.length) { const i = st.pop(); if (seen[i]) continue; const c = px(i); if (Math.hypot(c[0] - m[0], c[1] - m[1], c[2] - m[2]) > 34) continue; seen[i] = 1; d[i * 4 + 3] = 0; const q = i % w; if (q) st.push(i - 1); if (q < w - 1) st.push(i + 1); if (i >= w) st.push(i - w); if (i < w * (h - 1)) st.push(i + w); }
+    x.putImageData(im, 0, 0); return true;
+  }
+  async function characterImage(file) {
+    const url = await shrink(file, 720, "image/png", Infinity), im = new Image(); im.src = url; await im.decode();
+    const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; c.getContext("2d").drawImage(im, 0, 0); const cutout = dropBackground(c);
+    for (let k = 1; k > 0.2; k *= 0.8) { const o = document.createElement("canvas"); o.width = Math.round(c.width * k); o.height = Math.round(c.height * k); o.getContext("2d").drawImage(c, 0, 0, o.width, o.height); const u = o.toDataURL(cutout ? "image/webp" : "image/jpeg", 0.82); if (u.length <= 420000) return { image: u, cutout }; }
+    throw new Error("Resim çok büyük. Daha küçük bir resim dene.");
+  }
+  function maker(c, npc = !!c && c.owner === "npc") {
+    let when = (c && c.when) || "ad";
+    let look = { ...ART.DEFAULT_LOOK, ...(c && c.look && c.look.v === 3 ? c.look : ART.PRESETS.kral[1]) }, image = (c && c.image) || null, cutout = !!(c && c.cutout), nation = (c && c.nation) || "", mood = "sakin", action = "", start = 0, tab = "Hazır";
+    look.extras = [...(look.extras || [])]; const L = ART.LABELS;
+    const sw = (k) => `<fieldset><legend>${L[k]}</legend><div class="opts">${ART.SWATCHES[k].map((x, i) => `<button type="button" class="sw" data-k="${k}" data-val="${x}" style="background:${x}" aria-label="${L[k]} ${i + 1}"></button>`).join("")}<input type="color" data-color="${k}" aria-label="${L[k]}, özel renk"></div></fieldset>`;
+    const op = (k) => `<fieldset><legend>${L[k]}</legend><div class="opts">${Object.entries(ART.OPTIONS[k]).map(([v, t]) => `<button type="button" data-k="${k}" data-val="${v}">${t}</button>`).join("")}</div></fieldset>`;
+    const tabs = ["Hazır", ...Object.keys(ART.GROUPS)];
+    const d = dialog(`<form method="dialog"><h2>${c ? (npc ? "NPC'yi düzenle" : "Karakteri düzenle") : npc ? "Yeni NPC" : "Yeni karakter"}</h2><div class="maker"><div class="preview"><div class="pic"><canvas role="img" aria-label="Karakter önizlemesi"></canvas><img class="big" alt="Karakter önizlemesi" hidden><img class="mini px" alt="Portre"></div>
+      <div data-live><div class="opts">${Object.entries(ART.MOODS).map(([k, n]) => `<button type="button" data-mood="${k}">${n}</button>`).join("")}</div><div class="opts" style="margin-top:12px">${Object.entries(ART.ACTIONS).map(([k, n]) => `<button type="button" data-act="${k}">${n[0]}</button>`).join("")}</div></div>
+      <div class="row" style="margin-top:8px"><button type="button" class="btn quiet" data-rand>Rastgele</button><button type="button" class="btn quiet" data-img>Kendi resmini yükle</button><button type="button" class="btn quiet" data-noimg>Piksel karaktere dön</button></div></div>
+      <div><label class="field">Adı<input name="cname" maxlength="60" required value="${esc(c && c.name)}"></label>
+      <fieldset><legend>Ülkesi</legend><div class="opts">${Object.entries(ART.NATIONS).map(([k, n]) => `<button type="button" data-nat="${k}" title="${n[1]}">${badge(k, 18)}${n[0]}</button>`).join("")}</div></fieldset>
+      ${npc ? `<fieldset><legend>Ne zaman konuşsun?</legend><div class="opts"><button type="button" data-when="ad">Adı geçince</button><button type="button" data-when="kendi">Kendi karar versin</button><button type="button" data-when="cagir">Sadece ben çağırınca</button></div></fieldset>` : ""}<label class="field">Kimdir? <small>${npc ? "Kişiliği, konuşma tarzı, ne istediği, sakladığı sırlar. Ne kadar iyi anlatırsan o kadar iyi canlandırır. Partnerin de bunu görebilir." : "Kişiliği, geçmişi, amacı. Yapay zekâ kitabı yazarken bunu okur."}</small><textarea name="bio" maxlength="3000">${esc(c && c.bio)}</textarea></label>
+      <div data-look><div class="tabs" role="tablist">${tabs.map((t) => `<button type="button" role="tab" data-tabx="${t}">${t}</button>`).join("")}</div>
+      <div data-pane="Hazır"><p class="hint" style="margin-bottom:10px">Birinden başla, sonra diğer sekmelerde her parçayı değiştir.</p><div class="opts">${Object.entries(ART.PRESETS).map(([k, p]) => `<button type="button" data-preset="${k}">${p[0]}</button>`).join("")}</div></div>
+      ${Object.entries(ART.GROUPS).map(([t, ks]) => `<div data-pane="${t}">${ks.map((k) => (ART.SWATCHES[k] ? sw(k) : op(k))).join("")}</div>`).join("")}</div></div></div>
+      <div class="row end">${c ? `<button type="button" class="btn quiet danger push" data-del>Karakteri sil</button>` : ""}<button type="button" class="btn" data-close>Vazgeç</button><button class="btn main">${c ? "Kaydet" : npc ? "NPC'yi oluştur" : "Karakteri oluştur"}</button></div></form>`, "wide");
+    setBg($(".pic", d), view.story.scene); animate($(".pic canvas", d), () => [{ ...look, nation }, mood, action, start]);
+    const press = (sel, f) => $$(sel, d).forEach((b) => b.setAttribute("aria-pressed", f(b)));
+    const paint = () => {
+      $(".pic .big", d).hidden = !image; if (image) $(".pic .big", d).src = image; $(".pic .mini", d).hidden = !!image; if (!image) $(".pic .mini", d).src = ART.bust({ ...look, nation }, mood); $(".pic canvas", d).hidden = !!image;
+      press("[data-k]", (b) => (b.dataset.k === "extras" ? look.extras.includes(b.dataset.val) : look[b.dataset.k] === b.dataset.val)); press("[data-mood]", (b) => b.dataset.mood === mood); press("[data-act]", (b) => b.dataset.act === action); press("[data-nat]", (b) => b.dataset.nat === nation); press("[data-when]", (b) => b.dataset.when === when);
+      $$("[data-color]", d).forEach((i) => (i.value = look[i.dataset.color])); $$("[data-tabx]", d).forEach((b) => b.setAttribute("aria-selected", b.dataset.tabx === tab)); $$("[data-pane]", d).forEach((p) => (p.hidden = p.dataset.pane !== tab));
+      $("[data-look]", d).hidden = $("[data-live]", d).hidden = $("[data-rand]", d).hidden = !!image; $("[data-noimg]", d).hidden = !image;
+    };
+    d.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-k],[data-mood],[data-act],[data-nat],[data-tabx],[data-preset],[data-when]"); if (!b) return; const q = b.dataset;
+      if (q.when) when = q.when; else if (q.mood) mood = q.mood; else if (q.act) { action = action === q.act ? "" : q.act; start = Date.now(); } else if (q.nat) nation = nation === q.nat ? "" : q.nat; else if (q.tabx) tab = q.tabx;
+      else if (q.preset) look = { ...ART.PRESETS[q.preset][1], extras: [...ART.PRESETS[q.preset][1].extras] };
+      else if (q.k === "extras") look.extras = look.extras.includes(q.val) ? look.extras.filter((x) => x !== q.val) : [...look.extras, q.val];
+      else look[q.k] = q.val;
+      paint();
+    });
+    $$("[data-color]", d).forEach((i) => (i.oninput = () => { look[i.dataset.color] = i.value; paint(); }));
+    $("[data-rand]", d).onclick = () => { look = { ...ART.DEFAULT_LOOK, ...randomLook() }; paint(); };
+    $("[data-img]", d).onclick = guard(async () => { const f = await pickFile(); if (f) { ({ image, cutout } = await characterImage(f)); paint(); } });
+    $("[data-noimg]", d).onclick = () => { image = null; paint(); };
+    paint();
+    const path = `stories/${view.sid}/characters`;
+    $("form", d).onsubmit = guard(async (e) => {
+      e.preventDefault(); const f = e.target, data = { name: f.cname.value.trim(), bio: f.bio.value.trim(), look, image, cutout: !!image && cutout, nation, ...(npc ? { owner: "npc", ownerName: "", when } : { owner: user.uid, ownerName: user.name }) }; if (!data.name) return;
+      d.close(); if (c) await store.set(path, c.id, data); else { const id = await store.add(path, data); if (!npc) view.voice = id; if (!npc) pref.set("voice-" + view.sid, id); if (view.tab === "sohbet") { voices(); drawStage(); } }
+      toast(c ? "Karakter kaydedildi." : `${data.name} hikâyeye katıldı.`);
+    });
+    if (c) $("[data-del]", d).onclick = guard(async () => { d.close(); if (await ask("Karakter silinsin mi?", `${c.name} listeden kalkar. Yazdığı mesajlar adıyla birlikte kalır.`, "Karakteri sil")) await store.del(path, c.id); });
+  }
+
+  /* ---------- Kitap ---------- */
+  const paras = (t) => String(t).split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean).map((p) => (/^(\*\s*){1,3}$|^[-—#]{3,}$/.test(p) ? `<p class="br">* * *</p>` : `<p>${fmt(p)}</p>`)).join("");
+  function book(root) {
+    const ch = view.chapters, i = view.page === null || view.page > ch.length ? (ch.length ? ch.length - 1 : 0) : view.page, cur = ch[i];
+    root.innerHTML = `<main class="book"><aside class="toc"><h2>${esc(view.story.title)}</h2><ol>${ch.map((c, k) => `<li><button data-p="${k}" ${k === i ? "aria-current=true" : ""}>${k + 1}. ${esc(c.title)}</button></li>`).join("")}<li><button data-p="${ch.length}" ${!cur ? "aria-current=true" : ""}>Yeni bölüm yaz</button></li></ol>${ch.length ? `<button class="btn" data-print>Yazdır veya PDF yap</button>` : ""}</aside><article class="read"></article></main>`;
+    $$("[data-p]", root).forEach((b) => (b.onclick = () => { view.page = +b.dataset.p; frame(); }));
+    if ($("[data-print]", root)) $("[data-print]", root).onclick = () => { $("#print").innerHTML = `<h1>${esc(view.story.title)}</h1>` + ch.map((c, k) => `<section><p>${k + 1}. Bölüm</p><h2>${esc(c.title)}</h2><div class="prose">${paras(c.text)}</div></section>`).join(""); window.print(); };
+    const r = $(".read", root);
+    if (!cur) return newChapter(r);
+    r.innerHTML = `<div class="plate"></div><p class="no">${i + 1}. bölüm</p><h2>${esc(cur.title)}</h2><div class="prose">${paras(cur.text)}</div><div class="pager">${i ? `<button class="btn" data-g="${i - 1}">Önceki bölüm</button>` : "<span></span>"}<button class="btn main" data-g="${i + 1}">${i + 1 < ch.length ? "Sonraki bölüm" : "Yeni bölüm yaz"}</button></div><div class="row" style="margin-top:26px"><button class="btn quiet" data-ed style="margin-left:-8px">Bölümü düzenle</button>${i === ch.length - 1 ? `<button class="btn quiet danger" data-del>Bölümü sil ve yeniden yaz</button>` : ""}</div>`;
+    setBg($(".plate", r), cur.scene || { id: "arsiv", time: "aksam" });
+    $$("[data-g]", r).forEach((b) => (b.onclick = () => { view.page = +b.dataset.g; frame(); }));
+    $("[data-ed]", r).onclick = () => {
+      const d = dialog(`<form method="dialog" class="draft"><h2>Bölümü düzenle</h2><label class="field">Başlık<input name="ct" maxlength="140" required value="${esc(cur.title)}"></label><label class="field">Metin<textarea name="cx">${esc(cur.text)}</textarea></label><div class="row end"><button type="button" class="btn" data-close>Vazgeç</button><button class="btn main">Kaydet</button></div></form>`, "wide");
+      $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); const f = e.target; d.close(); await store.set(`stories/${view.sid}/chapters`, cur.id, { title: f.ct.value.trim() || cur.title, text: f.cx.value.trim() || cur.text }); toast("Bölüm kaydedildi."); });
+    };
+    if ($("[data-del]", r)) $("[data-del]", r).onclick = guard(async () => { if (await ask("Bölüm silinsin mi?", "Bölümün metni kalıcı olarak silinir. Sohbet mesajları durur, bu olayları yeniden yazdırabilirsiniz.", "Bölümü sil")) { await store.dropChapter(view.sid, cur); toast("Bölüm silindi. Mesajlar yeni bölüm için hazır."); } });
+  }
+
+  async function gather() {
+    const seen = view.story.bookedUntil || null;
+    const rows = (await store.list(`stories/${view.sid}/messages`, { after: seen, first: 800 })).filter((m) => !m.pending);
+    const take = []; let size = 0;
+    for (const m of rows) { const n = m.kind === "ooc" ? 0 : (m.text || "").length + 20; if (size + n > CHAPTER_CHARS && take.length) break; size += n; take.push(m); }
+    const real = (a) => a.filter((m) => m.kind === "ic" || m.kind === "narr").length;
+    return { seen, take, count: real(take), rest: real(rows) - real(take), full: rows.length === 800, next: take.length ? take[take.length - 1].ts : null };
+  }
+  function buildPrompt(g, wish) {
+    const cn = (m) => (view.chars.find((c) => c.id === m.char) || {}).name || m.charName;
+    const last = view.chapters[view.chapters.length - 1];
+    const firstScene = g.take.find((m) => m.kind === "scene");
+    const opening = firstScene === g.take[0] ? "" : [...view.chapters].reverse().map((c) => c.endPlace).find(Boolean) || "";
+    const lines = g.take.filter((m) => m.kind !== "ooc").map((m) => (m.kind === "scene" ? `[MEKÂN: ${m.text}]` : m.kind === "narr" ? `[ANLATICI] ${m.text}` : `${cn(m)}${[m.mood && m.mood !== "sakin" && ART.MOODS[m.mood] ? ART.MOODS[m.mood].toLocaleLowerCase("tr") : "", ART.ACTIONS[m.action] && !m.text.includes(ART.ACTIONS[m.action][1]) ? ART.ACTIONS[m.action][1] : ""].filter(Boolean).join("; ").replace(/^(.+)$/, " ($1)")}: ${m.text}`));
+    return `Sen deneyimli bir romancısın. Aşağıda iki kişinin birlikte yazdığı bir rol yapma sohbeti var. Bunu akıcı bir romanın ${view.chapters.length + 1}. bölümüne dönüştür.
+
+Kurallar:
+- Türkçe yaz (sohbet başka bir dildeyse o dilde yaz). Geçmiş zaman ve üçüncü şahıs anlatım kullan.
+- Sohbetteki olayların sırasına ve sonucuna sadık kal. Yeni olay, yeni karakter ya da sohbette olmayan önemli bir bilgi ekleme.
+- Hiçbir önemli konuşmayı ya da olayı atlama; özet çıkarma, sahneyi roman gibi yaşat. Konuşmaları anlamını bozmadan düzeltebilirsin.
+- Duygu, mekân ve hareket betimlemesiyle zenginleştir. Yıldız ya da parantez içindeki yazılar karakterin hareketi ve ruh hâlidir.
+- Bölümü sohbetin bittiği yerde bitir; sonrasını tahmin etme.
+- Mekân ya da zaman değişince araya tek başına * * * satırı koy. Başka biçimlendirme kullanma.
+${wish ? `- Yazarların özel isteği: ${wish}\n` : ""}
+HİKÂYENİN ADI: ${view.story.title}
+${view.story.notes ? `DÜNYA VE KURALLAR:\n${view.story.notes}\n` : ""}
+KARAKTERLER:
+${view.chars.map((c) => `- ${c.name}${ART.NATIONS[c.nation] ? ` (${ART.NATIONS[c.nation][0]}, ${ART.NATIONS[c.nation][1].toLocaleLowerCase("tr")})` : ""}: ${c.bio || "bilgi verilmemiş"}`).join("\n") || "- bilgi yok"}
+${view.chapters.length ? `\nÖNCEKİ BÖLÜMLERİN ÖZETİ:\n${view.chapters.map((c, i) => `${i + 1}. ${c.title}: ${c.summary || ""}`).join("\n")}\n\nBİR ÖNCEKİ BÖLÜMÜN SON SATIRLARI (tekrar etme, buradan devam et):\n${last.text.slice(-1200)}\n` : ""}${opening ? `\nBAŞLANGIÇ MEKÂNI: ${opening}\n` : ""}
+SOHBET:
+${lines.join("\n")}
+SOHBETİN SONU
+
+Cevabını tam olarak şu biçimde ver, başka hiçbir şey ekleme:
+BAŞLIK: (kısa bir bölüm başlığı)
+(bölümün metni)
+ÖZET: (bölümde olanların 3-4 cümlelik özeti)`;
+  }
+  function parse(raw) {
+    let t = raw.replace(/\r/g, "").replace(/^\s*```\w*\n|\n```\s*$/g, "").trim(), title = "", summary = "";
+    const h = t.match(/^[\s*#_]*BAŞLIK\s*:[ \t*_]*(.+)$/im); if (h) { title = h[1].replace(/[*_#]+$/g, "").trim(); t = t.slice(t.indexOf(h[0]) + h[0].length); }
+    const all = [...t.matchAll(/\n[ \t*#_]*ÖZET\s*:[ \t*_]*/g)], z = all[all.length - 1]; if (z) { summary = t.slice(z.index + z[0].length).trim(); t = t.slice(0, z.index); }
+    return { title: title || `${view.chapters.length + 1}. bölüm`, text: t.trim(), summary: summary.slice(0, 1500) };
+  }
+  async function gemini(prompt, o = {}) {
+    const key = pref.get("key"), want = pref.get("model") || MODELS[0]; let fail;
+    for (const model of [want, ...MODELS.filter((m) => m !== want)]) {
+      let res;
+      try { res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: o.json ? { maxOutputTokens: 8000, responseMimeType: "application/json" } : { maxOutputTokens: 40000 } }) }); }
+      catch { throw new Error("Yapay zekâya bağlanılamadı. İnternetini kontrol edip tekrar dene."); }
+      const j = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const c = (j.candidates || [])[0], text = ((c && c.content && c.content.parts) || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+        if (c && c.finishReason === "MAX_TOKENS") throw new Error(o.json ? "Cevap yarıda kesildi. Tekrar dene." : "Bölüm yarıda kesildi, bu yüzden kaydetmedim. Tekrar dene ya da kendi yapay zekânla yazdır.");
+        if (!text.trim() || (c.finishReason && c.finishReason !== "STOP")) throw new Error(o.json ? "Gemini bu sahneye cevap vermedi. İçeriği uygun bulmamış olabilir." : "Gemini bu bölümü yazmadı. İçeriği uygun bulmamış olabilir. Kendi yapay zekânla yazdırmayı deneyebilirsin.");
+        return text;
+      }
+      const msg = (j.error && j.error.message) || "";
+      if (res.status === 401 || res.status === 403 || /api key/i.test(msg)) throw new Error("Gemini anahtarı kabul edilmedi. Ayarlar'dan anahtarı kontrol et.");
+      fail = res.status === 429 ? "Gemini'nin ücretsiz sınırı doldu. Biraz sonra tekrar dene." : res.status === 404 ? "Ayarlardaki model bulunamadı. Ayarlar'dan güncel bir model adı yaz." : `Gemini şu an yanıt vermiyor (${res.status}). ${msg}`;
+      if (![404, 429, 500, 503].includes(res.status)) break;
+    }
+    throw new Error(fail);
+  }
+
+  async function newChapter(r) {
+    if (view.draft) return draftForm(r);
+    const mine = view; r.innerHTML = `<div class="next-ch"><p>Mesajlara bakılıyor…</p></div>`;
+    let g; try { g = await gather(); } catch (e) { r.innerHTML = `<div class="next-ch"><h3>Mesajlar okunamadı</h3><p>${esc(explain(e))}</p></div>`; return; }
+    if (view !== mine || !r.isConnected) return;
+    const n = view.chapters.length + 1;
+    if (!g.count) { r.innerHTML = `<div class="next-ch"><h3>${n}. bölüm için henüz bir şey yok</h3><p>${n > 1 ? "Yazdığınız her şey kitapta. " : ""}Sohbette biraz ilerleyin, sonra buraya dönüp bölümü yazdırın.</p><button class="btn main">Sohbete git</button></div>`; $(".btn", r).onclick = () => go(view.sid, "sohbet"); return; }
+    const has = !!pref.get("key");
+    r.innerHTML = `<div class="next-ch"><h3>${n}. bölümü yazdır</h3><p>Kitaba girmemiş ${g.count + g.rest}${g.full ? "'den fazla" : ""} mesajınız var. ${g.rest ? `Hepsi tek bölüme sığmıyor, bu bölüm ilk ${g.count} mesajı anlatacak.` : "Bölüm şu ana kadar yazdıklarınızı anlatacak."}</p>
+      <label class="field">Özel isteğin var mı? <small>İsteğe bağlı. Örneğin "daha şiirsel olsun" veya "Elif'in gözünden anlat".</small><input data-wish maxlength="400"></label>
+      <div class="row"><button class="btn ${has ? "main" : ""}" data-auto>${has ? "Bölümü yazdır" : "Gemini anahtarı ekle"}</button><button class="btn ${has ? "" : "main"}" data-hand>Kendi yapay zekâmla yazdır</button></div></div>`;
+    const wish = () => $("[data-wish]", r).value.trim();
+    const ready = (raw) => { const p = parse(raw); if (!p.text) throw new Error("Metin boş geldi. Tekrar dene."); const sc = g.take.find((m) => m.kind === "scene"), ends = g.take.filter((m) => m.kind === "scene").pop(); const lastCh = view.chapters[view.chapters.length - 1]; view.draft = { ...p, g, scene: (sc && sc.scene) || (lastCh && lastCh.scene) || view.story.scene || null, endPlace: ends ? ends.text : (lastCh && lastCh.endPlace) || "" }; };
+    $("[data-auto]", r).onclick = async (e) => {
+      if (!has) return settings();
+      const b = e.target; b.disabled = $("[data-hand]", r).disabled = true; b.textContent = "Yazılıyor, bir iki dakika sürebilir…";
+      try { const raw = await gemini(buildPrompt(g, wish())); if (view !== mine) return; ready(raw); if (view.tab === "kitap") { view.page = view.chapters.length; frame(); } else toast("Bölüm taslağı hazır. Kitap sayfasında seni bekliyor."); }
+      catch (x) { toast(x.message); if (b.isConnected) { b.disabled = $("[data-hand]", r).disabled = false; b.textContent = "Bölümü yazdır"; } }
+    };
+    $("[data-hand]", r).onclick = () => {
+      const prompt = buildPrompt(g, wish());
+      const d = dialog(`<form method="dialog"><h2>Kendi yapay zekânla yazdır</h2><p>Metni kopyala ve Claude, ChatGPT veya Gemini'ye gönder. Gelen cevabın tamamını aşağıya yapıştır.</p><p style="margin:14px 0"><button type="button" class="btn main" data-copy>Metni kopyala</button></p><label class="field">Gelen cevap<textarea name="ans" rows="9" required></textarea></label><div class="row end"><button type="button" class="btn" data-close>Vazgeç</button><button class="btn main">Taslağı hazırla</button></div></form>`);
+      $("[data-copy]", d).onclick = async (e) => {
+        try { await navigator.clipboard.writeText(prompt); e.target.textContent = "Kopyalandı"; }
+        catch { $(".field", d).insertAdjacentHTML("beforebegin", `<label class="field">Bunu elle kopyala<textarea rows="6" readonly>${esc(prompt)}</textarea></label>`); e.target.hidden = true; }
+      };
+      $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); ready(e.target.ans.value); d.close(); view.page = view.chapters.length; frame(); });
+    };
+  }
+  function draftForm(r) {
+    const k = view.draft;
+    r.innerHTML = `<form class="next-ch draft"><h3>${view.chapters.length + 1}. bölümün taslağı</h3><p>Oku, istediğin yeri değiştir. Kitaba ekleyince ikiniz de okuyabilirsiniz.</p><label class="field">Başlık<input name="ct" maxlength="140" required value="${esc(k.title)}"></label><label class="field">Metin<textarea name="cx" required>${esc(k.text)}</textarea></label><div class="row"><button class="btn main">Kitaba ekle</button><button type="button" class="btn quiet danger" data-no>Taslağı at</button></div></form>`;
+    const f = $("form", r); f.oninput = () => { k.title = f.ct.value; k.text = f.cx.value; };
+    $("[data-no]", r).onclick = async () => { if (await ask("Taslak atılsın mı?", "Bu taslak silinir. Mesajlarınız durur, bölümü yeniden yazdırabilirsin.", "Taslağı at")) { view.draft = null; frame(); } };
+    f.onsubmit = async (e) => {
+      e.preventDefault(); const b = $(".btn.main", f); b.disabled = true;
+      try { view.draft = null; await store.saveChapter(view.sid, { title: k.title.trim(), text: k.text.trim(), summary: k.summary, scene: k.scene, endPlace: k.endPlace }, k.g.seen, k.g.next); toast("Bölüm kitaba eklendi."); }
+      catch (x) { view.draft = k; b.disabled = false; toast(x.message === "STALE" ? "Sen yazdırırken partnerin de bir bölüm ekledi. Taslağındaki metni kopyala, sonra taslağı at ve onun bölümüne bak." : explain(x)); }
+    };
+  }
+
+  /* ---------- Başlat ---------- */
+  window.addEventListener("hashchange", route);
+  openStore(CFG.firebase).then((s) => {
+    store = s;
+    store.onAuth((u) => {
+      user = u ? { ...u } : null; stop(); if (storiesUnsub) storiesUnsub(); storiesUnsub = null; stories = null;
+      if (!user) return login();
+      app.innerHTML = `<p class="loading">Hikâyeler yükleniyor…</p>`;
+      storiesUnsub = store.watch("stories", {}, (r) => { const first = !stories; stories = r; if (first) route(); else if (view.sid) storyChanged(); else lobby(); },
+        (e) => { app.innerHTML = `<main class="lobby"><div class="sheet"><h1>Açılamadı</h1><p>${esc(explain(e))}</p>${store.demo ? "" : `<button class="btn main">Çıkış yap</button>`}</div></main>`; if ($(".btn")) $(".btn").onclick = () => store.signOut(); });
+    });
+  }).catch((e) => { console.error(e); app.innerHTML = `<p class="loading">Site açılamadı. İnternetini ve config.js dosyasını kontrol et.</p>`; });
+})();

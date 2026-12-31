@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Buraya ikinizin e-postasını KÜÇÜK HARFLE yaz. Başka kimse okuyamaz, yazamaz.
+    function bizMiyiz() {
+      return request.auth != null
+        && request.auth.token.email in ['birinci@ornek.com', 'ikinci@ornek.com'];
+    }
+
+    match /stories/{belge=**} {
+      allow read, write: if bizMiyiz();
+    }
+  }
+}
