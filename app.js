@@ -283,7 +283,7 @@
     root.innerHTML = `<main class="stage"><div class="backdrop"></div><figure class="actor-slot l" style="margin:0"></figure><section class="chat"><div class="log" tabindex="0" role="log" aria-label="Mesajlar"></div><div class="typing" aria-live="polite"></div>
       <form class="composer"><div class="voices" role="group" aria-label="Kim olarak yazıyorsun"></div><div class="moods" role="group" aria-label="Yüz ifadesi"></div><div class="moods acts" role="group" aria-label="Eylem"></div><div class="moods npcs" role="group" aria-label="NPC konuştur"></div><div class="write"><button type="button" class="btn dice" data-dice aria-label="Zar at" title="Zar at"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 1.5 21.5 7v10L12 22.5 2.5 17V7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 1.5 6.5 15h11zM2.5 7l4 8M21.5 7l-4 8M2.5 17l4-2 5.5 7.5 5.5-7.5 4 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button><textarea rows="1" maxlength="8000" aria-label="Mesajın"></textarea><button class="btn main">Gönder</button></div></form></section><figure class="actor-slot r" style="margin:0"></figure></main>`;
     const ta = $("textarea", root), form = $("form", root); $("[data-dice]", root).onclick = () => diceBox();
-    const grow = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; };
+    const grow = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 6 + "px"; ta.style.overflowY = ta.scrollHeight > ta.clientHeight + 1 ? "auto" : "hidden"; };
     ta.value = view.text || "";
     let lastPing = 0;
     ta.oninput = () => { grow(); if (ta.value && Date.now() - lastPing > 4000) { lastPing = Date.now(); store.set(`stories/${view.sid}/typing`, user.uid, { n: lastPing, name: user.name, createdAt: 1 }).catch(() => {}); } };
@@ -314,9 +314,9 @@
     const hit = npcs().filter((c) => c.when !== "cagir" && c.name.toLocaleLowerCase("tr").split(/[^\p{L}\p{N}]+/u).some((w) => w.length > 2 && words.some((x) => x.low === w || (x.big && x.low.startsWith(w) && x.low.length - w.length <= 3 && w.length > 3))));
     if (only) return hit;
     // Adı geçmese de az önce konuşan NPC ile sohbet sürer; söz başka bir karaktere söylendiyse sürmez
-    const near = (view.msgs || []).filter((m) => m.kind === "ic" && !m.think).slice(-4).reverse().map((m) => npcs().find((c) => c.id === m.char)).find((c) => c && c.when !== "cagir");
+    const near = (view.msgs || []).filter((m) => m.kind === "ic" && !m.think).slice(-4).reverse().map((m) => npcs().find((c) => c.id === m.char)).find((c) => c && c.when !== "cagir" && !away(c));
     const toOther = view.chars.some((c) => c.owner !== "npc" && c.id !== currentVoice().id && c.name.toLocaleLowerCase("tr").split(/[^\p{L}\p{N}]+/u).some((w) => w.length > 2 && words.some((x) => x.low === w)));
-    return [...new Set([...hit, ...(near && !hit.length && !toOther ? [near] : []), ...npcs().filter((c) => c.when === "kendi")])].slice(0, 2);
+    return [...new Set([...hit, ...(near && !hit.length && !toOther ? [near] : []), ...npcs().filter((c) => c.when === "kendi" && !away(c))])].slice(0, 2);
   }
   // çocuk karakter varsa yapay zekâya giden değişmez kural
   const canDo = (look, act) => !ART.isKid(look) || (look.build === "bebek" ? ["gul", "agla"].includes(act) : act !== "sigara");
@@ -365,6 +365,7 @@ KARAKTERLER:
 ${view.chars.map((x) => `- ${x.name}${land(x)}${x.owner === "npc" ? " [NPC]" : ""}: ${(x.bio || "bilgi yok").slice(0, 600)}`).join("\n") || "- yok"}
 ${view.chapters.length ? `\nDAHA ÖNCE OLANLAR:\n${view.chapters.slice(-6).map((x) => `- ${x.summary || x.title}`).join("\n")}\n` : ""}
 ŞU ANKİ MEKÂN: ${placeName(view.story.scene || {})}
+${castLine()}
 
 SON KONUŞMALAR:
 ${script(true).join("\n") || "(henüz kimse konuşmadı; sahneyi aç)"}
@@ -427,6 +428,7 @@ DİĞER KARAKTERLER:
 ${view.chars.filter((x) => x.id !== c.id).map((x) => `- ${x.name}${land(x)}${x.owner === "npc" ? " [NPC]" : ""}: ${(x.bio || "bilgi yok").slice(0, 600)}`).join("\n") || "- yok"}
 ${view.chapters.length ? `\nDAHA ÖNCE OLANLAR:\n${view.chapters.slice(-6).map((x) => `- ${x.summary || x.title}`).join("\n")}\n` : ""}
 ŞU ANKİ MEKÂN: ${placeName(view.story.scene || {})}
+${castLine()}
 
 SON KONUŞMALAR:
 ${log.join("\n") || "(henüz kimse konuşmadı)"}
@@ -470,12 +472,13 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     el.innerHTML = myChars().map((c) => `<button type="button" data-v="${esc(c.id)}" aria-pressed="${c.id === key}"><img alt="" src="${face(c, c.id === key ? view.mood : "sakin")}">${esc(c.name)}</button>`).join("") +
       (v.id ? `<button type="button" data-think aria-pressed="${!!view.think}">İç ses</button>` : "") + `<button type="button" data-v="narr" aria-pressed="${key === "narr"}">Anlatıcı</button><button type="button" data-v="ooc" aria-pressed="${key === "ooc"}">Karakter dışı</button>`  + (myChars().length ? "" : `<button type="button" data-make>Karakter oluştur</button>`);
     $$("[data-v]", el).forEach((b) => (b.onclick = () => { view.voice = b.dataset.v; view.think = false; pref.set("voice-" + view.sid, view.voice); voices(); drawStage(); $(".write textarea").focus(); }));
-    const hint = () => { const t = $(".write textarea"); t.placeholder = v === "narr" ? (pref.get("key") && aiNarr() ? "Ne anlatsın?" : "Ne olduğunu anlat") : v === "ooc" ? "Aranızda ya da yapay zekâya not" : view.think ? "İçinden geçen…" : `${v.name} olarak yaz`; $(".composer").classList.toggle("thinking", !!(v.id && view.think)); };
+    const hint = () => { const t = $(".write textarea"); t.placeholder = v === "narr" ? (pref.get("key") && aiNarr() ? "Ne anlatsın?" : "Ne olduğunu anlat") : v === "ooc" ? "Aranızda ya da yapay zekâya not" : view.think ? "İçinden geçen…" : `${innerWidth < 500 ? v.name.split(" ")[0].slice(0, 12) : v.name} olarak yaz`; $(".composer").classList.toggle("thinking", !!(v.id && view.think)); };
     if ($("[data-think]", el)) $("[data-think]", el).onclick = (e) => { view.think = !view.think; e.currentTarget.setAttribute("aria-pressed", view.think); hint(); $(".write textarea").focus(); };
     if ($("[data-make]", el)) $("[data-make]", el).onclick = () => maker();
     const np = $(".npcs"), ns = npcs(); np.hidden = false; const hasKey = !!pref.get("key");
-    np.innerHTML = `<span>Yapay zekâ</span><button type="button" class="flip" data-row="ifade">‹ İfade</button><button type="button" data-narr ${view.busy[NARR] ? "disabled" : ""}>${view.busy[NARR] ? "Anlatıcı yazıyor…" : hasKey ? "✦ Anlatıcı" : "✦ Yapay zekâyı aç"}</button>` + ns.map((c) => `<button type="button" data-npc="${esc(c.id)}" title="${esc(c.name)} konuşsun" ${view.busy[c.id] ? "disabled" : ""}><img alt="" src="${face(c)}">${esc(c.name)}${view.busy[c.id] ? " düşünüyor…" : ""}</button>`).join("");
+    np.innerHTML = `<span>Yapay zekâ</span><button type="button" class="flip" data-row="ifade">‹ İfade</button><button type="button" data-narr ${view.busy[NARR] ? "disabled" : ""}>${view.busy[NARR] ? "Anlatıcı yazıyor…" : hasKey ? "✦ Anlatıcı" : "✦ Yapay zekâyı aç"}</button>` + (view.chars.length > 1 ? `<button type="button" data-cast>Sahnedekiler</button>` : "") + ns.map((c) => `<button type="button" data-npc="${esc(c.id)}" title="${esc(c.name)} konuşsun" ${view.busy[c.id] ? "disabled" : ""}><img alt="" src="${face(c)}">${esc(c.name)}${view.busy[c.id] ? " düşünüyor…" : ""}</button>`).join("");
     $$("[data-npc]", np).forEach((b) => (b.onclick = () => (pref.get("key") ? askNpcs([b.dataset.npc], null, true) : needKey())));
+    if ($("[data-cast]", np)) $("[data-cast]", np).onclick = castBox;
     $("[data-narr]", np).onclick = () => (hasKey ? narrBox() : needKey());
     const ac = $(".acts"); ac.hidden = !v.id;
     ac.innerHTML = `<span>Eylem</span><button type="button" class="flip" data-row="npc">Yapay zekâ ›</button>` + Object.entries(ART.ACTIONS).filter(([k]) => canDo(v.look, k)).map(([k, n]) => `<button type="button" data-a="${k}" aria-pressed="${k === view.action}">${n[0]}</button>`).join("");
@@ -496,27 +499,59 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
       else setBg(bd, sc);
       view.bgKey = key;
     }
-    const ics = (view.msgs || []).filter((m) => m.kind === "ic"), last = ics[ics.length - 1];
-    const lastOf = (f) => [...ics].reverse().find(f);
-    const other = lastOf((m) => m.by !== user.uid && view.chars.some((c) => c.id === m.char)), v = currentVoice();
-    const me = v.id ? v : view.chars.find((c) => c.id === (lastOf((m) => m.by === user.uid) || {}).char) || myChars()[0];
-    const shown = view.show && view.chars.find((c) => c.id === view.show), them = shown ? shown : other ? view.chars.find((c) => c.id === other.char) : view.chars.find((c) => c.owner !== user.uid && c.owner !== "npc");
-    const slot = (q, c, m, on) => {
-      const el = $(q), key = c ? c.id + (c.image ? c.image.length : "") + c.name + c.nation : ""; el._c = c; el._m = m; el.classList.toggle("speaking", !!on);
-      if (el._h === key) return; el._h = key;
-      if (!c) { el.innerHTML = ""; return; }
-      const cap = `<figcaption>${badge(c.nation, 22)}<b>${esc(c.name)}</b><i class="hp" hidden><u></u></i></figcaption>`;
-      if (isImg(c.image)) { el.innerHTML = `<img class="own ${c.cutout ? "" : "framed"}" alt="" src="${c.image}">${cap}`; return; }
-      el.innerHTML = `<canvas></canvas><img class="mug px" alt="">${cap}`; sizeActors(); const mug = $(".mug", el);
-      animate($("canvas", el), () => { const k = el._c, l = el._m, [a, t] = acting(k, l), mood = k.owner === user.uid && currentVoice().id === k.id ? view.mood : view.liveMood[k.id] || (l && l.mood) || "sakin"; if (mug._m !== mood || mug._k !== k) { mug._m = mood; mug._k = k; mug.src = portrait(k, mood); } return [full(k), mood, a, t]; });
+    const ics = (view.msgs || []).filter((m) => m.kind === "ic"), last = ics[ics.length - 1], lastOf = (id) => [...ics].reverse().find((m) => m.char === id);
+    const { L, R, me } = present(), on = (c) => (view.show ? c.id === view.show : !last || last.char === c.id || (me && c.id === me.id && last.by === user.uid));
+    const fill = (q, list) => {
+      const box = $(q), have = new Map([...box.children].map((e) => [e._id, e])); box.classList.toggle("crowd", list.length > 1); box.style.setProperty("--n", list.length);
+      list.forEach((c, i) => {
+        let el = have.get(c.id); have.delete(c.id); if (!el) { el = document.createElement("div"); el.className = "fig"; el._id = c.id; }
+        if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+        const key = (c.image ? c.image.length : "") + c.name + c.nation + c.cutout; el._c = c; el._m = lastOf(c.id); el.classList.toggle("speaking", !!on(c));
+        if (el._h !== key) {
+          el._h = key; const cap = `<figcaption title="${esc(c.name)}">${badge(c.nation, 22)}<b>${esc(c.name)}</b><i class="hp" hidden><u></u></i></figcaption>`;
+          if (isImg(c.image)) el.innerHTML = `<img class="own ${c.cutout ? "" : "framed"}" alt="" src="${c.image}">${cap}`;
+          else {
+            el.innerHTML = `<canvas></canvas><img class="mug px" alt="">${cap}`; const mug = $(".mug", el);
+            animate($("canvas", el), () => { const k = el._c, l = el._m, [a, t] = acting(k, l), mood = k.owner === user.uid && currentVoice().id === k.id ? view.mood : view.liveMood[k.id] || (l && l.mood) || "sakin"; if (mug._m !== mood || mug._k !== k) { mug._m = mood; mug._k = k; mug.src = portrait(k, mood); } return [full(k), mood, a, t]; });
+          }
+        }
+        const hp = $(".hp", el); hp.hidden = c.hp == null; hp.firstChild.style.width = Math.round((hpOf(c) / maxOf(c)) * 100) + "%"; hp.title = `Can ${hpOf(c)}/${maxOf(c)}`;
+      });
+      have.forEach((e) => e.remove());
     };
-    const mineLast = me && lastOf((m) => m.char === me.id);
-    slot(".actor-slot.l", them, them && lastOf((m) => m.char === them.id), !last || last.by !== user.uid || !!shown);
-    slot(".actor-slot.r", me, mineLast, !last || last.by === user.uid);
-    [[".actor-slot.l", them], [".actor-slot.r", me]].forEach(([q, c]) => { const i = $(q + " .hp"); if (!i || !c) return; i.hidden = c.hp == null; i.firstChild.style.width = Math.round((hpOf(c) / maxOf(c)) * 100) + "%"; i.title = `Can ${hpOf(c)}/${maxOf(c)}`; });
+    fill(".actor-slot.l", L); fill(".actor-slot.r", R); sizeActors();
+  }
+  // Sahnede kimler var: ya siz seçersiniz (story.cast) ya da son konuşanlar
+  const MAXCAST = 8, castOf = () => (Array.isArray(view.story.cast) ? view.story.cast : null);
+  function present() {
+    const all = view.chars, by = (id) => all.find((c) => c.id === id), ics = [], msgs = view.msgs || [];
+    for (let i = msgs.length - 1; i >= 0 && ics.length < 24 && msgs[i].kind !== "scene"; i--) if (msgs[i].kind === "ic") ics.push(msgs[i]);
+    const every = msgs.filter((m) => m.kind === "ic").reverse(), v = currentVoice(), lastBy = (f) => { const m = every.find((x) => by(x.char) && f(by(x.char))); return m && by(m.char); };
+    const mine = (c) => c.owner === user.uid, theirs = (c) => c.owner !== user.uid && c.owner !== "npc", cast = castOf(), shown = view.show && by(view.show);
+    const me = v.id ? by(v.id) : lastBy(mine) || all.find(mine), other = shown && theirs(shown) ? shown : lastBy(theirs) || all.find(theirs), speaker = every[0] && by(every[0].char);
+    const ids = [...new Set([me, shown, cast ? null : other, ...(cast ? [every[0] && ics[0] === every[0] ? speaker : null, ...cast.map(by)] : ics.map((m) => by(m.char)))].filter(Boolean))].slice(0, cast ? MAXCAST : 6);
+    const sort = (l) => l.sort((a, b) => all.indexOf(a) - all.indexOf(b)), R = [...(me ? [me] : []), ...sort(ids.filter((c) => mine(c) && c !== me))], L = [...sort(ids.filter(theirs)), ...sort(ids.filter((c) => c.owner === "npc"))];
+    while (L.length > R.length + 1 && L[L.length - 1].owner === "npc") R.push(L.pop());
+    return { L, R, me, ids };
+  }
+  const away = (c) => { const k = castOf(); return !!k && !k.includes(c.id); };
+  const castLine = () => `SAHNEDE OLANLAR: ${present().ids.map((c) => c.name).join(", ") || "belirsiz"}`;
+  function castBox() {
+    const all = view.chars, pick = new Set(castOf() || present().ids.map((c) => c.id)); let auto = !castOf();
+    const d = dialog(`<form method="dialog"><h2>Sahnedekiler</h2><div class="opts" role="group"><button type="button" data-auto1>Son konuşanlar</button><button type="button" data-auto0>Ben seçeyim</button></div><p data-why></p><div class="who" role="group" aria-label="Karakterler">${all.map((c) => `<button type="button" data-c="${esc(c.id)}"><img alt="" src="${face(c)}"><span>${esc(c.name)}</span></button>`).join("")}</div>
+      <div class="row end"><button type="button" class="btn" data-close>Vazgeç</button><button class="btn main">Kaydet</button></div></form>`);
+    const draw = () => { $("[data-auto1]", d).setAttribute("aria-pressed", auto); $("[data-auto0]", d).setAttribute("aria-pressed", !auto); $("[data-why]", d).textContent = auto ? "Sahnede siz ve son konuşan karakterler görünür. Mekân değişince NPC'ler yeniden toplanır." : `En çok ${MAXCAST} karakter seç. Seçmediğin NPC'ler odada sayılmaz, adı geçmedikçe söze karışmaz.`; $$("[data-c]", d).forEach((b) => b.setAttribute("aria-pressed", pick.has(b.dataset.c))); };
+    draw(); $("[data-auto1]", d).onclick = () => { auto = true; pick.clear(); view.story.cast = null; present().ids.forEach((c) => pick.add(c.id)); draw(); }; $("[data-auto0]", d).onclick = () => { auto = false; draw(); };
+    const was = castOf(); d.addEventListener("close", () => { if (view.story && !d._ok) view.story.cast = was; });
+    $$("[data-c]", d).forEach((b) => (b.onclick = () => { auto = false; const id = b.dataset.c; if (pick.has(id)) pick.delete(id); else if (pick.size >= MAXCAST) return toast(`Sahneye en çok ${MAXCAST} karakter sığıyor.`); else pick.add(id); draw(); }));
+    $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); const cast = auto ? null : [...pick].filter((id) => all.some((c) => c.id === id)); await store.set("stories", view.sid, { cast }); view.story.cast = cast; d._ok = true; d.close(); drawStage(); });
   }
   // Dar ekranda karakter baştan ayağa sığar: diz çökünce ya da eli kalkınca da görünür
-  function sizeActors() { const dpr = devicePixelRatio || 1; $$(".actor-slot canvas").forEach((c) => { const el = c.parentNode, wide = innerWidth > 1100, k = wide ? Math.max(2, Math.min(6, Math.floor(el.clientHeight / ART.H), Math.round(el.clientWidth / 74))) : Math.max(0.75, Math.floor(((el.clientHeight - 34) / 164) * dpr) / dpr); c.style.width = ART.W * k + "px"; c.style.height = ART.H * k + "px"; }); }
+  function sizeActors() {
+    const dpr = devicePixelRatio || 1, wide = innerWidth > 1100, all = $$(".actor-slot canvas"), most = Math.max(1, ...$$(".actor-slot").map((e) => e.children.length));
+    const ks = all.map((c) => { const el = c.parentNode, w = el.parentNode.clientWidth / most, tall = ((el.clientHeight - 34) / 164) * dpr; return wide ? Math.max(2, Math.min(6, Math.floor(el.clientHeight / ART.H), Math.round(w / (most > 1 ? 50 : 74)))) : Math.max(0.75, Math.floor(most > 2 ? Math.min(tall, (w / 40) * dpr) : tall) / dpr); }), k = Math.min(...ks);
+    all.forEach((c) => { c.style.width = ART.W * k + "px"; c.style.height = ART.H * k + "px"; }); // herkes aynı ölçekte
+  }
   window.addEventListener("resize", sizeActors);
   function drawTyping() { const t = $(".typing"); if (t) t.innerHTML = view.emote ? `<span>${esc(view.emote)}</span>` : view.typing ? `<span>${esc(view.typing)} yazıyor…</span>` : ""; }
 
