@@ -481,7 +481,8 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     if ($("[data-cast]", np)) $("[data-cast]", np).onclick = castBox;
     $("[data-narr]", np).onclick = () => (hasKey ? narrBox() : needKey());
     const ac = $(".acts"); ac.hidden = !v.id;
-    ac.innerHTML = `<span>Eylem</span><button type="button" class="flip" data-row="npc">Yapay zekâ ›</button>` + Object.entries(ART.ACTIONS).filter(([k]) => canDo(v.look, k)).map(([k, n]) => `<button type="button" data-a="${k}" aria-pressed="${k === view.action}">${n[0]}</button>`).join("");
+    ac.innerHTML = `<span>Eylem</span><button type="button" class="flip" data-row="npc">Yapay zekâ ›</button>${canDress(v) ? `<button type="button" data-robe>Kıyafet</button>` : ""}` + Object.entries(ART.ACTIONS).filter(([k]) => canDo(v.look, k)).map(([k, n]) => `<button type="button" data-a="${k}" aria-pressed="${k === view.action}">${n[0]}</button>`).join("");
+    if ($("[data-robe]", ac)) $("[data-robe]", ac).onclick = () => wardrobe(v.id);
     $$("[data-a]", ac).forEach((b) => (b.onclick = () => { view.action = view.action === b.dataset.a ? "" : b.dataset.a; $$("[data-a]", ac).forEach((x) => x.setAttribute("aria-pressed", x.dataset.a === view.action)); if (view.action) { view.fx[v.id] = { start: Date.now(), until: Date.now() + 6000, action: view.action }; sendLive(v.id, view.mood, view.action); } }));
     const mo = $(".moods"); mo.hidden = !v.id || !!v.image;
     mo.innerHTML = `<span>İfade</span><button type="button" class="flip" data-row="eylem">Eylem ›</button>` + Object.entries(ART.MOODS).map(([k, n]) => `<button type="button" data-m="${k}" aria-pressed="${k === view.mood}">${n}</button>`).join("");
@@ -692,13 +693,14 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
   function cast(root) {
     const mine = myChars(), rest = view.chars.filter((c) => c.owner !== user.uid && c.owner !== "npc");
     const WHEN = { ad: "adı geçince konuşur", kendi: "kendi karar verince konuşur", cagir: "çağırınca konuşur" };
-    const card = (c) => `<article><div class="portrait"><img alt="${esc(c.name)}" src="${portrait(c)}"></div><h3>${esc(c.name)}</h3>${ART.NATIONS[c.nation] ? `<p class="land">${badge(c.nation, 22)}${ART.NATIONS[c.nation][0]}, ${ART.NATIONS[c.nation][1].toLocaleLowerCase("tr")}</p>` : ""}<p class="owner">${c.owner === "npc" ? "Yapay zekâ, " + (WHEN[c.when] || WHEN.ad) : c.owner === user.uid ? "Senin karakterin" : esc(c.ownerName || "Partnerin") + " oynuyor"}</p><p class="bio">${esc(c.bio)}</p>${c.owner === user.uid || c.owner === "npc" ? `<div><button class="btn quiet" data-ed="${esc(c.id)}" style="margin-left:-8px">Düzenle</button></div>` : ""}</article>`;
+    const card = (c) => `<article><div class="portrait"><img alt="${esc(c.name)}" src="${portrait(c)}"></div><h3>${esc(c.name)}</h3>${ART.NATIONS[c.nation] ? `<p class="land">${badge(c.nation, 22)}${ART.NATIONS[c.nation][0]}, ${ART.NATIONS[c.nation][1].toLocaleLowerCase("tr")}</p>` : ""}<p class="owner">${c.owner === "npc" ? "Yapay zekâ, " + (WHEN[c.when] || WHEN.ad) : c.owner === user.uid ? "Senin karakterin" : esc(c.ownerName || "Partnerin") + " oynuyor"}</p><p class="bio">${esc(c.bio)}</p>${c.owner === user.uid || c.owner === "npc" ? `<div><button class="btn quiet" data-ed="${esc(c.id)}" style="margin-left:-8px">Düzenle</button>${canDress(c) ? `<button class="btn quiet" data-robe="${esc(c.id)}">Gardırop</button>` : ""}</div>` : ""}</article>`;
     root.innerHTML = `<main class="page"><div class="page-in"><header><h2>Karakterler</h2><button class="btn main" data-new>Yeni karakter</button></header>` +
       (mine.length + rest.length ? `<div class="cast">${[...mine, ...rest].map(card).join("")}</div>` : `<p class="empty">Bu hikâyede henüz kimse yok. Yüzünü, saçını, kıyafetini seçip ilk karakterini oluştur.</p>`) +
       `<header class="second"><h2>NPC'ler</h2><button class="btn main" data-newnpc>Yeni NPC</button></header>` + (npcs().length ? `<div class="cast">${npcs().map(card).join("")}</div>` : `<p class="empty">Muhafız, hancı, saray danışmanı… Yan karakterleri siz tasarlarsınız, yapay zekâ canlandırır.</p>`) +
       `</div></main>`;
     $$(".portrait", root).forEach((p) => setBg(p, view.story.scene));
     $("[data-new]", root).onclick = () => maker(); $("[data-newnpc]", root).onclick = () => maker(null, true);
+    $$("[data-robe]", root).forEach((b) => (b.onclick = () => wardrobe(b.dataset.robe)));
     $$("[data-ed]", root).forEach((b) => (b.onclick = () => maker(view.chars.find((c) => c.id === b.dataset.ed))));
   }
   function randomLook() {
@@ -721,6 +723,53 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     for (let k = 1; k > 0.2; k *= 0.8) { const o = document.createElement("canvas"); o.width = Math.round(c.width * k); o.height = Math.round(c.height * k); o.getContext("2d").drawImage(c, 0, 0, o.width, o.height); const u = o.toDataURL(cutout ? "image/webp" : "image/jpeg", 0.82); if (u.length <= 420000) return { image: u, cutout }; }
     throw new Error("Resim çok büyük. Daha küçük bir resim dene.");
   }
+  /* ---------- Gardırop: her karakterin kendi kıyafetleri + ortak dolap ---------- */
+  const DOLAP = "stories/_dolap/outfits";
+  const sameWear = (a, b) => { const f = (w) => JSON.stringify(Object.keys(w).sort().map((k) => [k, Array.isArray(w[k]) ? [...w[k]].sort() : w[k]])); return f(a) === f(b); };
+  const canDress = (c) => c && (c.owner === user.uid || c.owner === "npc") && !isImg(c.image) && !(c.look && c.look.build === "bebek");
+  function wardrobe(id) {
+    const c0 = view.chars.find((c) => c.id === id); if (!canDress(c0)) return;
+    const path = `stories/${view.sid}/characters`, base = { ...ART.DEFAULT_LOOK, ...(c0.look && c0.look.v === 3 ? ART.modern(c0.look) : c0.look || {}), g: 1 }, nation = c0.nation; base.extras = [...(base.extras || [])];
+    let look = { ...base }, tab = "own", all = [], sel = "", loaded = false; const pick = new Set();
+    const T = { own: "Gardırop", ready: "Hazır kıyafetler", common: "Ortak dolap" };
+    const ready = Object.keys(ART.OUTFITS).flatMap((n) => Object.keys(ART.OUTFITS[n]).map((k) => ({ id: n + "." + k, name: ART.NATIONS[n] ? `${ART.NATIONS[n][0]}, ${ART.CLASSES[k].toLocaleLowerCase("tr")}` : ART.CLASSES[k], wear: ART.strip(ART.wear(n, k, base, "hepsi", false, base.cut || "")) })));
+    const list = () => (tab === "ready" ? ready : all.filter((o) => (tab === "own" ? o.char === id : !o.char))), put = (o) => ART.kidSafe({ ...ART.wear(o.wear, "", base), cut: base.cut || "" });
+    const d = dialog(`<form method="dialog"><h2>Gardırop: ${esc(c0.name)}</h2><div class="maker robe"><div class="preview"><div class="pic"><canvas role="img" aria-label="Kıyafet önizlemesi"></canvas></div></div><div>
+      <div class="tabs" role="tablist">${Object.entries(T).map(([k, n]) => `<button type="button" role="tab" data-t="${k}">${n}</button>`).join("")}</div><p class="hint" data-hint style="margin-bottom:10px"></p><div class="opts wear" data-list></div>
+      <div class="row keep" data-save><input data-oname maxlength="40" aria-label="Kıyafetin adı" placeholder="Kıyafetin adı, örn. Balo"><button type="button" class="btn" data-osave>Üstündekini ekle</button></div></div></div>
+      <div class="row end stick"><button type="button" class="btn" data-close>Kapat</button><button type="button" class="btn" data-addall hidden></button><button class="btn main" data-wearit>Bunu giy</button></div></form>`, "wide");
+    setBg($(".pic", d), view.story.scene); animate($(".pic canvas", d), () => [{ ...look, nation }, "sakin", "", 0]);
+    const marks = () => {
+      $$("[data-t]", d).forEach((b) => b.setAttribute("aria-selected", b.dataset.t === tab)); $$("[data-o]", d).forEach((b) => b.setAttribute("aria-pressed", tab === "own" ? b.dataset.o === sel : pick.has(b.dataset.o)));
+      const add = $("[data-addall]", d); add.hidden = tab === "own" || !pick.size; add.textContent = `${innerWidth < 500 ? "Ekle" : "Gardıroba ekle"} (${pick.size})`; $("[data-wearit]", d).disabled = sameWear(ART.strip(look), ART.strip(base)); $("[data-save]", d).hidden = tab === "ready"; $("[data-osave]", d).textContent = tab === "common" ? "Üstündekini ortak dolaba ekle" : "Üstündekini ekle";
+    };
+    const draw = () => {
+      const l = list(), el = $("[data-list]", d), t0 = tab;
+      $("[data-hint]", d).textContent = tab === "own" ? "Bu karakterin kıyafetleri. Dokun, üstünde gör, beğenirsen giydir." : tab === "ready" ? "İstediğin kadarını işaretle, hepsini birden gardıroba ekle." : "İkinizin paylaştığı kıyafetler. İstediğin kadarını işaretleyip gardıroba ekleyebilirsin.";
+      el.innerHTML = l.length ? l.map((o) => `<div class="kept"><button type="button" data-o="${esc(o.id)}"><img class="px" alt="">${esc(o.name)}</button>${tab === "ready" ? "" : `<button type="button" class="drop" data-odel="${esc(o.id)}" aria-label="${esc(o.name)} kıyafetini sil">×</button>`}</div>`).join("") : `<p class="hint">${!loaded ? "Yükleniyor…" : tab === "own" ? "Gardırop boş. Hazır kıyafetlerden seç ya da üstündekini ekle." : "Ortak dolap boş."}</p>`;
+      $$("[data-o]", el).forEach((b, i) => setTimeout(() => { if (d.open && tab === t0 && b.isConnected) b.firstChild.src = ART.character({ ...put(l[i]), nation }, "sakin"); }, i * 12)); marks();
+    };
+    const stop = store.watch(DOLAP, {}, (r) => { all = r.filter((o) => o.wear); loaded = true; if (d.open && tab !== "ready") draw(); }, (e) => toast(explain(e))); d.addEventListener("close", stop); draw();
+    d.addEventListener("click", guard(async (e) => {
+      const t = e.target.closest("[data-t]"), o = e.target.closest("[data-o]"), del = e.target.closest("[data-odel]");
+      if (t) { tab = t.dataset.t; pick.clear(); sel = ""; look = { ...base }; draw(); }
+      else if (del) { const x = all.find((q) => q.id === del.dataset.odel); if (x && await ask("Kıyafet silinsin mi?", x.char ? `${x.name} gardıroptan kalkar. Karakter onu giyiyorsa üstünde kalır.` : `${x.name} ortak dolaptan ikiniz için de kalkar. Onu giyen karakterler değişmez.`, "Kıyafeti sil")) { pick.delete(x.id); await store.del(DOLAP, x.id); } }
+      else if (o) { const k = o.dataset.o, x = list().find((q) => q.id === k); if (!x) return; if (tab === "own") { sel = sel === k ? "" : k; look = sel ? put(x) : { ...base }; } else if (pick.has(k)) { pick.delete(k); const lastOne = list().filter((q) => pick.has(q.id)).pop(); look = lastOne ? put(lastOne) : { ...base }; } else { pick.add(k); look = put(x); } marks(); }
+    }));
+    $("[data-oname]", d).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("[data-osave]", d).click(); } };
+    $("[data-osave]", d).onclick = guard(async () => { const i = $("[data-oname]", d), own = tab === "own", name = i.value.trim() || `Kıyafet ${list().length + 1}`; i.value = ""; await store.add(DOLAP, { name, wear: ART.strip(look), by: user.uid, ...(own ? { char: id } : {}) }); toast(`${name} ${own ? "gardıroba" : "ortak dolaba"} eklendi.`); });
+    $("[data-addall]", d).onclick = guard(async (e) => {
+      const own = all.filter((o) => o.char === id), fresh = list().filter((o) => pick.has(o.id) && !own.some((q) => sameWear(q.wear, o.wear))), n = pick.size - fresh.length; e.target.disabled = true;
+      try { for (const o of fresh) await store.add(DOLAP, { name: o.name, wear: o.wear, by: user.uid, char: id }); } finally { e.target.disabled = false; }
+      pick.clear(); tab = "own"; sel = ""; look = { ...base }; draw(); toast(fresh.length ? `${fresh.length} kıyafet gardıroba eklendi.${n ? ` ${n} tanesi zaten vardı.` : ""}` : "Bunlar zaten gardıropta.");
+    });
+    $("form", d).onsubmit = guard(async (e) => {
+      e.preventDefault(); const was = ART.strip(base), next = ART.strip(look); if (sameWear(was, next)) return;
+      // Üstündeki kayıtlı değilse kaybolmasın
+      if (loaded && !all.some((o) => o.char === id && sameWear(o.wear, was))) await store.set(DOLAP, "onceki-" + id, { name: "Önceki kıyafet", wear: was, by: user.uid, char: id, createdAt: 1 });
+      const now = view.chars.find((c) => c.id === id); if (!now) return d.close(); await store.set(path, id, { look: { ...look } }); d.close(); toast(`${now.name} üstünü değiştirdi.`);
+    });
+  }
   function maker(c, npc = !!c && c.owner === "npc") {
     let when = (c && c.when) || "ad";
     let look = { ...ART.DEFAULT_LOOK, ...(c && c.look && c.look.v === 3 ? ART.modern(c.look) : ART.PRESETS.kral[1]) }, image = (c && c.image) || null, cutout = !!(c && c.cutout), nation = (c && c.nation) || "", mood = "sakin", action = "", start = 0, tab = "Hazır";
@@ -739,18 +788,18 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
       <div><label class="field">Adı<input name="cname" maxlength="60" required value="${esc(c && c.name)}"></label>
       <div data-look><div class="tabs" role="tablist">${tabs.map((t) => `<button type="button" role="tab" data-tabx="${t}">${t}</button>`).join("")}</div>
       <div data-pane="Hazır"><p class="hint" style="margin-bottom:10px">Birinden başla, sonra diğer sekmelerde her parçayı değiştir.</p><div class="opts">${Object.entries(ART.PRESETS).map(([k, p]) => `<button type="button" data-preset="${k}">${p[0]}</button>`).join("")}</div></div>
-      <div data-pane="${OUT}"><p class="hint" style="margin-bottom:10px">Yüzü, saçı ve bedeni aynı kalır. Bütün takımı giydir ya da tek parça alıp ülkeleri karıştır.</p><fieldset><legend>Ne alınsın?</legend><div class="opts">${Object.entries(ART.PARTS).map(([k, p]) => `<button type="button" data-part="${k}">${p[0]}</button>`).join("")}</div></fieldset><fieldset><legend>Kesim</legend><div class="opts"><button type="button" data-cut="">Bedenine göre</button><button type="button" data-cut="kadin">Kadın kesimi</button><button type="button" data-cut="erkek">Erkek kesimi</button></div></fieldset><fieldset><legend>Renkler</legend><div class="opts"><button type="button" data-keep="">Kıyafetin renkleri</button><button type="button" data-keep="1">Kendi renklerimi koru</button></div></fieldset>${dyes}<fieldset><legend>Dolabımız</legend><p class="hint" style="margin-bottom:8px">İkiniz de görürsünüz, bütün hikâyelerde kullanılır. Yüz, saç ve beden kaydedilmez.</p><div class="opts wear" data-closet></div><div class="row keep"><input data-oname maxlength="40" aria-label="Kıyafetin adı" placeholder="Kıyafetin adı, örn. Taç giyme töreni"><button type="button" class="btn" data-osave>Üstündekini kaydet</button></div></fieldset>${Object.keys(ART.OUTFITS).map((n) => `<fieldset><legend>${ART.NATIONS[n] ? `${badge(n, 18)} ${ART.NATIONS[n][0]}, ${ART.NATIONS[n][1].toLocaleLowerCase("tr")}` : "Soytarılar"}</legend><div class="opts wear">${Object.keys(ART.OUTFITS[n]).map((c2) => `<button type="button" data-wear="${n}.${c2}"><img class="px" alt="">${ART.CLASSES[c2]}</button>`).join("")}</div></fieldset>`).join("")}</div>
+      <div data-pane="${OUT}"><p class="hint" style="margin-bottom:10px">Yüzü, saçı ve bedeni aynı kalır. Bütün takımı giydir ya da tek parça alıp ülkeleri karıştır.</p><fieldset><legend>Ne alınsın?</legend><div class="opts">${Object.entries(ART.PARTS).map(([k, p]) => `<button type="button" data-part="${k}">${p[0]}</button>`).join("")}</div></fieldset><fieldset><legend>Kesim</legend><div class="opts"><button type="button" data-cut="">Bedenine göre</button><button type="button" data-cut="kadin">Kadın kesimi</button><button type="button" data-cut="erkek">Erkek kesimi</button></div></fieldset><fieldset><legend>Renkler</legend><div class="opts"><button type="button" data-keep="">Kıyafetin renkleri</button><button type="button" data-keep="1">Kendi renklerimi koru</button></div></fieldset>${dyes}<fieldset><legend>${c ? "Gardırop ve ortak dolap" : "Ortak dolap"}</legend><p class="hint" style="margin-bottom:8px">${c ? "Kaydettiğin kıyafet bu karakterin gardırobuna girer." : "İkiniz de görürsünüz, bütün hikâyelerde kullanılır."} Yüz, saç ve beden kaydedilmez.</p><div class="opts wear" data-closet></div><div class="row keep"><input data-oname maxlength="40" aria-label="Kıyafetin adı" placeholder="Kıyafetin adı, örn. Taç giyme töreni"><button type="button" class="btn" data-osave>Üstündekini kaydet</button></div></fieldset>${Object.keys(ART.OUTFITS).map((n) => `<fieldset><legend>${ART.NATIONS[n] ? `${badge(n, 18)} ${ART.NATIONS[n][0]}, ${ART.NATIONS[n][1].toLocaleLowerCase("tr")}` : "Soytarılar"}</legend><div class="opts wear">${Object.keys(ART.OUTFITS[n]).map((c2) => `<button type="button" data-wear="${n}.${c2}"><img class="px" alt="">${ART.CLASSES[c2]}</button>`).join("")}</div></fieldset>`).join("")}</div>
       ${Object.entries(ART.GROUPS).map(([t, ks]) => `<div data-pane="${t}">${t === "Giysi" ? dyes : ""}${ks.map((k) => (ART.SWATCHES[k] ? sw(k) : op(k))).join("")}</div>`).join("")}</div>
       <fieldset><legend>Ülkesi</legend><div class="opts">${Object.entries(ART.NATIONS).map(([k, n]) => `<button type="button" data-nat="${k}" title="${n[1]}">${badge(k, 18)}${n[0]}</button>`).join("")}</div></fieldset>
       ${npc ? `<fieldset><legend>Ne zaman konuşsun?</legend><div class="opts"><button type="button" data-when="ad">Adı geçince</button><button type="button" data-when="kendi">Kendi karar versin</button><button type="button" data-when="cagir">Sadece ben çağırınca</button></div></fieldset>` : ""}<label class="field">Kimdir? <small>${npc ? "Kişiliği, konuşma tarzı, ne istediği, sakladığı sırlar. Ne kadar iyi anlatırsan o kadar iyi canlandırır. Partnerin de bunu görebilir." : "Kişiliği, geçmişi, amacı. Yapay zekâ kitabı yazarken bunu okur."}</small><textarea name="bio" maxlength="3000">${esc(c && c.bio)}</textarea></label></div></div>
       <div class="row end">${c ? `<button type="button" class="btn quiet danger push" data-del>Karakteri sil</button>` : ""}<button type="button" class="btn" data-close>Vazgeç</button><button class="btn main">${c ? "Kaydet" : npc ? "NPC'yi oluştur" : "Karakteri oluştur"}</button></div></form>`, "wide");
     setBg($(".pic", d), view.story.scene); animate($(".pic canvas", d), () => [{ ...look, nation }, mood, action, start]);
     const press = (sel, f) => $$(sel, d).forEach((b) => b.setAttribute("aria-pressed", f(b)));
-    let closet = []; const DOLAP = "stories/_dolap/outfits";
+    let closet = [], every = [];
     const drawCloset = () => { const el = $("[data-closet]", d); el.innerHTML = closet.length ? closet.map((o) => `<div class="kept"><button type="button" data-kept="${esc(o.id)}"><img class="px" alt="">${esc(o.name)}</button><button type="button" class="drop" data-odel="${esc(o.id)}" aria-label="${esc(o.name)} kıyafetini sil">×</button></div>`).join("") : `<p class="hint">Henüz kayıtlı kıyafet yok.</p>`; if (tab === OUT) wear(); };
-    const unCloset = store.watch(DOLAP, {}, (r) => { closet = r.filter((o) => o.wear); if (d.open) drawCloset(); }, (e) => toast(explain(e))); d.addEventListener("close", unCloset);
+    const unCloset = store.watch(DOLAP, {}, (r) => { every = r; closet = r.filter((o) => o.wear && (!o.char || (c && o.char === c.id))); if (d.open) drawCloset(); }, (e) => toast(explain(e))); d.addEventListener("close", unCloset);
     $("[data-oname]", d).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("[data-osave]", d).click(); } };
-    $("[data-osave]", d).onclick = guard(async () => { const inp = $("[data-oname]", d), name = inp.value.trim(); if (!name) { inp.focus(); return toast("Önce kıyafete bir ad ver."); } await store.add(DOLAP, { name, wear: ART.strip(look), by: user.uid }); inp.value = ""; toast(`${name} dolaba kaldırıldı.`); });
+    $("[data-osave]", d).onclick = guard(async () => { const inp = $("[data-oname]", d), name = inp.value.trim(); if (!name) { inp.focus(); return toast("Önce kıyafete bir ad ver."); } await store.add(DOLAP, { name, wear: ART.strip(look), by: user.uid, ...(c ? { char: c.id } : {}) }); inp.value = ""; toast(`${name} ${c ? "gardıroba" : "ortak dolaba"} eklendi.`); });
     const wear = () => { $$("[data-kept]", d).forEach((b) => { const o = closet.find((x) => x.id === b.dataset.kept); if (o) b.firstChild.src = ART.character({ ...ART.wear(o.wear, "", look, part, !!keepC), nation }, "sakin"); }); $$("[data-wear]", d).forEach((b, i) => setTimeout(() => { if (d.open && tab === OUT) { const [n, c2] = b.dataset.wear.split("."); b.firstChild.src = ART.character({ ...ART.wear(n, c2, look, part, !!keepC, cut), nation: nation || (ART.NATIONS[n] ? n : "") }, "sakin"); } }, i * 12)); };
     const paint = () => { look = ART.kidSafe(look); $$("[data-k]", d).forEach((b) => (b.hidden = !ART.allowed(look, b.dataset.k, b.dataset.val))); $$("[data-color=lipColor]", d).forEach((i) => (i.hidden = ART.isKid(look))); const babe = look.build === "bebek", keepTabs = ["Hazır", "Beden", "Yüz", "Saç", "Pelerin ve zırh"], keepF = ["build", "skin", "eyeColor", "hairColor", "cloakColor", "liningColor"];
       $$("[data-act]", d).forEach((b) => (b.hidden = !canDo(look, b.dataset.act))); $$("[data-tabx]", d).forEach((b) => (b.hidden = babe && !keepTabs.includes(b.dataset.tabx))); $$("[data-f]", d).forEach((f) => (f.hidden = babe && !keepF.includes(f.dataset.f))); if (babe && !keepTabs.includes(tab)) tab = "Beden";
@@ -782,7 +831,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
       d.close(); if (c) await store.set(path, c.id, data); else { const id = await store.add(path, data); if (!npc) view.voice = id; if (!npc) pref.set("voice-" + view.sid, id); if (view.tab === "sohbet") { voices(); drawStage(); } }
       toast(c ? "Karakter kaydedildi." : `${data.name} hikâyeye katıldı.`);
     });
-    if (c) $("[data-del]", d).onclick = guard(async () => { d.close(); if (await ask("Karakter silinsin mi?", `${c.name} listeden kalkar. Yazdığı mesajlar adıyla birlikte kalır.`, "Karakteri sil")) await store.del(path, c.id); });
+    if (c) $("[data-del]", d).onclick = guard(async () => { d.close(); if (await ask("Karakter silinsin mi?", `${c.name} listeden kalkar. Yazdığı mesajlar adıyla birlikte kalır.`, "Karakteri sil")) { await store.del(path, c.id); await Promise.all(every.filter((o) => o.char === c.id).map((o) => store.del(DOLAP, o.id))); } });
   }
 
   /* ---------- Kitap ---------- */
