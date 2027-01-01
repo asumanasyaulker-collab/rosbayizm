@@ -295,7 +295,7 @@
       const hasKey = !!pref.get("key"), clear = () => { ta.value = ""; view.text = ""; grow(); };
       if (v === "narr" && hasKey && aiNarr()) { if (view.busy[NARR]) return toast("Anlatıcı zaten yazıyor."); clear(); view.stick = true; narrate({ forced: true, wish: text }).then((ok) => { const box = $(".write textarea"); if (!ok && box && !box.value) { box.value = text; box.oninput(); } }); return; }
       if (act || m.think) { view.action = ""; view.think = false; voices(); }
-      const called = v === "ooc" || m.think ? [] : wanted(text).map((c) => c.id); if (v.id && !m.think && narrDue(called.length ? 6 : 3)) called.push(NARR);
+      const called = v === "ooc" || m.think ? [] : wanted(text).map((c) => c.id); if (v.id && !m.think && !called.length && narrDue()) called.push(NARR);
       if (called.length && !hasKey) m.ask = called;
       ta.value = ""; view.text = ""; grow(); view.stick = true; lastPing = 0; ta.focus();
       store.add(`stories/${view.sid}/messages`, m).then(() => called.length && hasKey && askNpcs(called, m)).catch((x) => { if (!ta.value) { ta.value = text; grow(); } toast("Mesaj gönderilemedi. " + explain(x)); });
@@ -321,12 +321,17 @@
   // çocuk karakter varsa yapay zekâya giden değişmez kural
   const canDo = (look, act) => !ART.isKid(look) || (look.build === "bebek" ? ["gul", "agla"].includes(act) : act !== "sigara");
   // Aşk sahnelerinin üslubu: yalnızca yetişkin karakterler, örtülü anlatım
+  const moodRule = `
+- HAVAYI OKU: Yazmadan önce son mesajlarda ne olduğuna bak: kavga, tehdit, korku, kırgınlık, yas, şaka, resmiyet, sükûnet, sevgi. Kim kime kızgın, kim çekiniyor, kim neyi gizliyor? Tepkin buna uysun. Gerginlik varsa gergin kalsın; kendiliğinden yumuşatma, şakaya vurma, romantikleştirme. Kavga ya da yakın durma cinsel gerilim demek değildir.`;
+  const ROMANCE = /(^|[^\p{L}])(öp(?!üş?tür)|dudak|arzu|şehvet|tutku|okşa|soyun|çıplak|seviş|baştan çıkar|cinsel|erot|yatağ?a (at|çek|uzan)|koynun|teninde|tenine)/iu;
+  const romantic = (extra = "") => ROMANCE.test(extra) || (view.msgs || []).filter((m) => m.kind === "ic" && m.by !== "npc").slice(-8).some((m) => ROMANCE.test(m.text));
   function loveRule() { return `
-- AŞK SAHNELERİ (yalnızca yetişkin karakterler arasında, iki taraf da istiyorsa): Yakınlığı geçiştirme, düz ve kuru da anlatma. Ne yapıldığını adım adım, bedenin ve duyuların diliyle göster: yaklaşma, dokunuş, öpüş, sarılış, nefesin değişmesi, sesin kısılması. Okur ne olduğunu anlasın ama açık cinsel ayrıntı, cinsel organ adı ya da kaba söz olmasın; oraya gelince imayla geç ya da zamanı atla.
+- Romantik ya da cinsel bir hava sen başlatma, ima da etme. Oyuncular açıkça yakınlaşmadıysa aşağıdaki aşk kurallarını hiç kullanma.
+- AŞK SAHNELERİ (yalnızca yetişkin karakterler arasında, oyuncular açıkça yakınlaştıysa ve iki taraf da istiyorsa): Yakınlığı geçiştirme, düz ve kuru da anlatma. Ne yapıldığını adım adım, bedenin ve duyuların diliyle göster: yaklaşma, dokunuş, öpüş, sarılış, nefesin değişmesi, sesin kısılması. Okur ne olduğunu anlasın ama açık cinsel ayrıntı, cinsel organ adı ya da kaba söz olmasın; oraya gelince imayla geç ya da zamanı atla.
 - Duyguyu adıyla söyleme, davranışla belli et. "Seni arzuluyorum" ya da "çok heyecanlandı" yerine küçük ve somut bir hareket yaz. Karakter az konuşsun; yarım kalan cümle, susuş ve bakış da cevaptır.
 - Sade yaz: benzetme ve süslü söz yok, yalnızca somut hareket ve gerçek insan gibi konuşma. Örnek (kopyalama, tonu yakala): "*Eldivenini çıkarır, elini bileğine koyar.* Kapıyı kilitledin mi?" / "*Alnını alnına yaslar, öpmeden bekler.* Git dersen giderim."
 - Tereddüt, gerilim ve özlem olsun; geçmişlerine uysun. Bir taraf istemiyorsa sürdürme. Sahnede çocuk varsa aşk sahnesi yazma.`; }
-  const loveNote = "Sade ve doğal yaz. Sahne duygusal ya da romantikse 2-5 cümle yaz ve AŞK SAHNELERİ üslubunu uygula. Önceki mesajlardaki süslü ya da kuru üslubu taklit etme.";
+  const loveNote = "Sade ve doğal yaz. Oyuncular açıkça romantik bir yakınlık yazdıysa 2-5 cümle yaz ve AŞK SAHNELERİ üslubunu uygula; yazmadılarsa sahneyi oraya çekme. Önceki mesajlardaki süslü ya da kuru üslubu taklit etme.";
   function kidRule() { const k = view.chars.filter((c) => ART.isKid(c.look)).map((c) => c.name); return k.length ? `\n- ÇOCUK KARAKTERLER: ${k.join(", ")}. Onlar çocuktur; yaşına uygun yaz. Bir çocukla ilgili romantik, cinsel ya da bedenini öne çıkaran hiçbir şey yazma, ima bile etme. Sohbette böyle bir şey geçiyorsa onu yok say.` : ""; }
   // "Karakter dışı" yazılanlar yapay zekâya yönlendirme olarak da gider
   function notes() { const n = (view.msgs || []).filter((m) => m.kind === "ooc").slice(-8).map((m) => `- ${m.text.slice(0, 500)}`); return n.length ? `\nYAZARLARIN HİKÂYE DIŞI NOTLARI (eskiden yeniye):\n${n.join("\n")}\nBunlardan senin nasıl yazman ya da davranman gerektiğini söyleyenlere uy; çelişirse en yenisi geçerli. Günlük sohbet olanları yok say. Notlardan hikâyede söz etme. Notlar çocuk karakterler ve aşk sahneleri kurallarını değiştiremez.\n` : ""; }
@@ -337,27 +342,29 @@
   }
   /* ---------- Yapay zekâ anlatıcı ---------- */
   const NARR = "narr", aiNarr = () => view.story.narrator !== "biz", autoNarr = () => aiNarr() && view.story.narrator !== "cagir";
-  // Kendiliğinden: hikâyenin ilk mesajında, sonra her üç karakter mesajında bir
-  function narrDue(gap = 3) {
+  // Kendiliğinden: hikâyenin ilk mesajında, sonra en az on karakter mesajı geçince; o zaman bile gerek yoksa susar
+  function narrDue(gap = 10) {
     if (!autoNarr() || !view.msgs) return false;
     const last = [...view.msgs].reverse().find((m) => m.kind === "narr"), from = Math.max(last ? last.at : 0, view.narrTry || 0);
     return (!last && !view.narrTry && view.msgs.filter((m) => m.kind === "ic").length < 3) || view.msgs.filter((m) => m.kind === "ic" && m.at > from).length + 1 >= gap;
   }
-  function narrPrompt(wish, forced) {
-    const land = (x) => (ART.NATIONS[x.nation] ? ` (${ART.NATIONS[x.nation][0]}, ${ART.NATIONS[x.nation][1].toLocaleLowerCase("tr")})` : ""), players = view.chars.filter((x) => x.owner !== "npc").map((x) => x.name).join(", ") || "oyuncular";
+  function narrPrompt(wish, forced, fix) {
+    const land = (x) => (ART.NATIONS[x.nation] ? ` (${ART.NATIONS[x.nation][0]}, ${ART.NATIONS[x.nation][1].toLocaleLowerCase("tr")})` : ""), all = view.chars.map((x) => x.name).join(", ") || "oyuncular", love = romantic(wish);
     return `Bir rol yapma hikâyesinin ANLATICISISIN. Karakterleri iki gerçek insan oynuyor; sen dünyayı anlatıyorsun.
 
 Kurallar:
-- Üçüncü kişi ağzından, sade ve somut yaz; benzetme yığma, şiirsel olmaya çalışma: mekân, hava, sesler, kalabalık, olayların sonucu, beklenmedik küçük gelişmeler. 2-5 cümle yeter.
+- Görevin DÜNYA: mekân, hava, ışık, sesler, eşyalar, kalabalığın genel hali, olanların çevredeki etkisi. Üçüncü kişi ağzından, sade ve somut yaz; benzetme yığma. 1-3 cümle yeter.
+- KARAKTERLER SENİN DEĞİL: ${all}. Hiçbirinin yerine konuşma, hareket etme, karar verme; ne düşündüğünü ya da hissettiğini yazma. NPC'ler de buna dahil, onlar kendileri konuşur. Tırnak içinde söz ya da konuşma çizgisi kullanma. Cümleye karakter adıyla başlama.
+- Böyle yazma: "Elif öfkeyle ayağa kalktı ve 'Git buradan' dedi." Böyle yaz: "Masadaki kadeh devrildi, şarap tahtaların arasına sızdı. Yan masadakiler konuşmayı kesti."${moodRule}
+- ${love ? "Oyuncular yakınlaşma yazdı: yalnızca onların yazdığı kadarına uygun, örtülü ve sakin bir ortam anlat. Bedenleri ve dokunuşu sen betimleme, sahneyi daha ileri götürme." : "Sahnede romantizm yok: aşk, arzu, çekim, ten, dudak, nefes yakınlığı ya da cinsel ima içeren hiçbir şey yazma."}
 - Türkçe yaz; sohbet başka bir dildeyse o dilde yaz.
-- Oyuncuların karakterlerinin (${players}) ne söylediğine, yaptığına, düşündüğüne ya da hissettiğine asla karar verme. NPC'lerin ağzından konuşma yazma.
-- Son olanlara bağlan, sahneyi ileri taşı, söylenenleri tekrarlama. Oyunculara karşılık verebilecekleri bir şey bırak ama "Ne yapacaksın?" diye sorma, seçenek listeleme.
-- Aşk sahnesinde oyuncuların yazdığı yakınlığı sen betimleyebilirsin, ama onların yerine yeni bir adım atma, karar ya da söz ekleme.
+- Kaldıkları yerden devam et: zamanı ya da mekânı atlatma, sahneyi bitirme, yazılanları tekrarlama. "Ne yapacaksın?" diye sorma, seçenek listeleme.
+- Önceki [ANLATICI] satırlarının üslubunu örnek alma; yanlış yazılmış olabilirler.
 - Büyük dönüm noktalarına (ölüm, savaşın sonucu, krallığın kaderi) tek başına karar verme.
-- [ZAR] satırlarındaki sonuçlar gerçekleşmiştir; sonucunu sahne olarak anlat. Zar, sayı ya da can puanından söz etme; kendin zar atma.${loveRule()}${kidRule()}
+- [ZAR] satırlarındaki sonuçlar gerçekleşmiştir; sonucunu sahne olarak anlat. Zar, sayı ya da can puanından söz etme; kendin zar atma.${kidRule()}
 - [İÇ SES] satırları karakterin içinden geçenlerdir, kimse duymaz. Bunları açığa vurma, tekrarlama; en çok sahnenin havasını buna göre kur.
 - Başlık, isim ya da "Anlatıcı:" yazma.
-${wish ? `- Oyuncular şimdi şunun anlatılmasını istedi, bunu anlat: ${wish}` : forced ? "- Oyuncular şimdi anlatmanı istedi; mutlaka bir şey yaz." : `- Karakterler özel bir konuşmanın ortasındaysa ve ekleyecek bir şey yoksa "text" alanını boş bırak.`}
+${wish ? `- Oyuncular şimdi şunun anlatılmasını istedi, bunu anlat: ${wish}` : forced ? "- Oyuncular şimdi anlatmanı istedi; mutlaka bir şey yaz." : `- SUSMAK ÇOĞU ZAMAN DOĞRUSUDUR: Karakterler birbiriyle konuşuyor, tartışıyor ya da özel bir an yaşıyorsa araya girme, "text" alanını boş bırak. Yalnızca çevrede anlatılması gereken bir şey olduysa (zar sonucu, yeni bir yere varış, bir hareketin çevredeki sonucu, hikâyenin açılışı) yaz.`}
 
 HİKÂYE: ${view.story.title}
 ${view.story.notes ? `DÜNYA:\n${view.story.notes}\n` : ""}
@@ -372,11 +379,19 @@ ${script(true).join("\n") || "(henüz kimse konuşmadı; sahneyi aç)"}
 KONUŞMALARIN SONU
 ${notes()}
 Anlatımın en son yazılanlara doğrudan bağlansın; oyuncuların kurduğu olayları değiştirme.
-${loveNote}
-
-Yalnızca şu JSON'u ver: {"text": "anlatım"}`;
+${fix ? `\nÖNCEKİ DENEMEN KABUL EDİLMEDİ: ${fix} Baştan yaz.\n` : ""}
+Yalnızca şu JSON'u ver: {"hava": "sahnede şu an ne olduğu ve gerginlik, birkaç kelime", "text": "anlatım"}`;
   }
   const landed = async (mine, m) => { for (let i = 0; m && i < 20 && !(mine.msgs || []).some((x) => x.by === m.by && x.text === m.text); i++) await new Promise((r) => setTimeout(r, 100)); };
+  // Anlatıcı sınırı aştı mı: karakter yerine konuşma/hareket, durduk yere romantizm
+  const sentences = (t) => t.match(/[^.!?…\n]+(?:[.!?…]+["”»’']*|\n|$)/g) || [];
+  function narrFault(t, wish) {
+    const low = t.trim().toLocaleLowerCase("tr"), who = view.chars.flatMap((c) => [c.name, c.name.split(/\s+/)[0]]).map((n) => n.toLocaleLowerCase("tr")).filter((n) => n.length > 1);
+    if (/["“”«»„]/.test(t) || /^\s*[-–—]/m.test(t) || who.some((n) => low.startsWith(n + ":"))) return "Karakterlerin yerine konuştun.";
+    if (!wish && who.some((n) => low.startsWith(n + " ") || low.startsWith("*" + n + " "))) return "Karakterlerin yerine hareket ettin.";
+    return ROMANCE.test(t) && !romantic(wish) ? "Sahnede romantizm yokken romantik ya da cinsel bir şey yazdın." : "";
+  }
+  const narrFaults = (t, wish) => [...new Set([narrFault(t, wish), ...sentences(t).map((x) => narrFault(x, wish))].filter(Boolean))].join(" ");
   async function narrate(o = {}) {
     const mine = view, path = `stories/${view.sid}/`; if (mine.busy[NARR]) return false;
     mine.busy[NARR] = true; voices(); view.typing = "Anlatıcı"; drawTyping();
@@ -384,15 +399,17 @@ Yalnızca şu JSON'u ver: {"text": "anlatım"}`;
     try {
       await landed(mine, o.after); if (view !== mine) return false;
       const lastNarr = () => ((mine.msgs || []).filter((m) => m.kind === "narr").pop() || {}).id, before = lastNarr(), tail = (mine.msgs || [])[mine.msgs.length - 1]; if (tail) mine.narrTry = tail.at;
-      const { text } = parseNpc(await gemini(narrPrompt(o.wish, o.forced), { json: true }), { name: "Anlatıcı" });
-      if (view !== mine || (!o.forced && lastNarr() !== before)) return true;
+      const write = async (fix) => parseNpc(await gemini(narrPrompt(o.wish, o.forced, fix), { json: true }), { name: "Anlatıcı" }).text;
+      let text = await write(); if (view !== mine) return true;
+      const fault = text && narrFaults(text, o.wish); if (fault) { text = await write(fault); if (view !== mine) return true; if (narrFaults(text, o.wish)) text = sentences(text).filter((x) => !narrFault(x, o.wish)).join("").trim(); if (narrFaults(text, o.wish)) text = ""; }
+      const now = mine.msgs[mine.msgs.length - 1]; if (!o.forced && (lastNarr() !== before || (tail && now && now.id !== tail.id))) return true; // sohbet ilerlediyse geç kalmış anlatımı atma
       if (text) await store.add(path + "messages", { kind: "narr", by: "npc", byName: "Anlatıcı", text }); else if (o.forced) toast("Anlatıcı bir şey yazmadı. Tekrar dene.");
       return true;
     } catch (e) { console.error(e); toast(explain(e)); return false; }
     finally { delete mine.busy[NARR]; if (view === mine) { view.typing = ""; drawTyping(); voices(); } }
   }
   function narrBox() {
-    const has = !!pref.get("key"), now = view.story.narrator || "kendi", O = { kendi: ["Kendiliğinden anlatsın", "Hikâyeyi açar, sonra birkaç mesajda bir ve zarlardan sonra araya girer."], cagir: ["Çağırınca anlatsın", "Yalnızca düğmeye bastığınızda ya da Anlatıcı seçip bir şey istediğinizde yazar."], biz: ["Biz anlatırız", "Yapay zekâ karışmaz. Anlatıcı seçip yazdığınız metin olduğu gibi görünür."] };
+    const has = !!pref.get("key"), now = view.story.narrator || "kendi", O = { kendi: ["Kendiliğinden anlatsın", "Hikâyeyi açar, zarların sonucunu anlatır. Onun dışında seyrek ve yalnızca gerekince araya girer."], cagir: ["Çağırınca anlatsın", "Yalnızca düğmeye bastığınızda ya da Anlatıcı seçip bir şey istediğinizde yazar."], biz: ["Biz anlatırız", "Yapay zekâ karışmaz. Anlatıcı seçip yazdığınız metin olduğu gibi görünür."] };
     const d = dialog(`<form method="dialog"><h2>Anlatıcı</h2><div class="opts" role="group" aria-label="Anlatıcı nasıl çalışsın">${Object.entries(O).map(([k, n]) => `<button type="button" data-n="${k}" aria-pressed="${k === now}">${n[0]}</button>`).join("")}</div><p data-why>${O[now][1]}</p>
       ${now !== "biz" && has ? `<label class="field">Ne anlatsın? <small>İsteğe bağlı. Örneğin "kapı çalsın" ya da "fırtına yaklaşsın".</small><input name="wish" maxlength="400"></label>` : ""}${has ? "" : `<p>Bu cihazda yapay zekâ henüz açık değil.</p>`}
       <div class="row end"><button type="button" class="btn" data-close>Kapat</button>${has ? `<button class="btn main" ${now === "biz" ? "hidden" : ""}>Şimdi anlat</button>` : `<button type="button" class="btn main" data-open>Yapay zekâyı aç</button>`}</div></form>`);
@@ -417,7 +434,7 @@ Kurallar:
 - Çoğu mesaj konuşma olsun. Hareketi *yıldız* arasına al, en çok bir iki kısa hareket yaz; her mesajda hareket gerekmez. Mesajın başına adını yazma.
 - ÖNCE DİNLE: Sana söylenen söze, sorulan soruya ve yapılan harekete doğrudan karşılık ver. Soruyu geçiştirme, konuyu değiştirme, az önce olanı yok sayma. Daha önce konuşulanları ve verilen sözleri hatırla.
 - Kendi çıkarın, korkun ve sırların olsun. Söyleneni duyduktan sonra kişiliğine göre kabul et, karşı çık ya da pazarlık yap; sebepsiz yere ters ya da soğuk davranma.
-- Yalnızca ${c.name} adlı karakterin bilebileceği şeyleri bil. Anlatıcının sana dair yazdıklarına uy.${ART.isKid(c.look) ? (c.look.build === "bebek" ? `\n- ${c.name} bir bebek: konuşamaz. Yalnızca sesler, bakışlar, gülme ve ağlama yaz; en fazla 1-2 cümle.` : `\n- ${c.name} bir çocuk: çocuk gibi düşün ve konuş.`) : ""}${ART.isKid(c.look) ? "" : loveRule()}${kidRule()}\n- [ZAR] satırlarındaki sonuçlar gerçekleşmiştir, onlara uygun tepki ver. Zar, sayı ya da can puanından söz etme; kendin zar atma.
+- Yalnızca ${c.name} adlı karakterin bilebileceği şeyleri bil. Anlatıcının sana dair yazdıklarına uy.${ART.isKid(c.look) ? (c.look.build === "bebek" ? `\n- ${c.name} bir bebek: konuşamaz. Yalnızca sesler, bakışlar, gülme ve ağlama yaz; en fazla 1-2 cümle.` : `\n- ${c.name} bir çocuk: çocuk gibi düşün ve konuş.`) : ""}${moodRule}${ART.isKid(c.look) ? "" : loveRule()}${kidRule()}\n- [ZAR] satırlarındaki sonuçlar gerçekleşmiştir, onlara uygun tepki ver. Zar, sayı ya da can puanından söz etme; kendin zar atma.
 - Hikâyenin sonucunu tek başına değiştirecek büyük olaylar yaratma; oyunculara cevap verecek alan bırak.
 - Söylediklerini tekrarlama, sahneyi ileri taşı.
 ${forced ? "- Oyuncular şimdi senin konuşmanı istedi; mutlaka bir şey söyle ya da yap." : `- ${c.name} bu sahnede yoksa ya da söyleyecek bir şeyi yoksa "text" alanını boş bırak.`}
@@ -438,7 +455,7 @@ ${notes()}
 ${pending(c) || "(yeni bir şey yok; sahneye uygun bir şey yap)"}
 
 ${ART.isKid(c.look) ? "" : loveNote + "\n\n"}Yalnızca şu JSON'u ver:
-{"text": "mesajın", "mood": "${Object.keys(ART.MOODS).join(" | ")}", "action": "${Object.keys(ART.ACTIONS).filter((k) => k !== "konus").join(" | ")} ya da boş"}
+{"hava": "sahnede şu an ne olduğu ve gerginlik, birkaç kelime", "text": "mesajın", "mood": "${Object.keys(ART.MOODS).join(" | ")}", "action": "${Object.keys(ART.ACTIONS).filter((k) => k !== "konus").join(" | ")} ya da boş"}
 Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus").map(([k, n]) => `${k} = ${n[1]}`).join(", ")}. Eylemi yalnızca gerçekten uyuyorsa seç.`;
   }
   function parseNpc(raw, c) {
