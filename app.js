@@ -208,7 +208,7 @@
       if (view.msgs && newest && (!prev || newest.id !== prev.id) && newest.by !== user.uid) { view.typing = ""; if (document.hidden) { view.unread = (view.unread || 0) + 1; title(); } }
       if (view.msgs && newest && (!prev || newest.at > prev.at)) r.filter((m) => m.kind === "dice" && (!prev || m.at > prev.at || m.id === newest.id)).forEach(struck); if (view.msgs && newest && (!prev || newest.at > prev.at)) r.filter((m) => m.kind === "ic" && !m.edited && (!prev || m.at > prev.at || m.id === newest.id)).forEach((m) => { perform(m); if (m.ask && m.by !== user.uid && pref.get("key")) askNpcs(m.ask); });
       if (!view.msgs) r.forEach((m) => m.kind === "dice" && (view.rolled[m.id] = 1));
-      if (!r.length) { view.narrTry = 0; view.fx = {}; view.liveMood = {}; }
+      if (!r.length && (view.msgs || []).length) { view.narrTry = 0; view.fx = {}; view.liveMood = {}; }
       view.msgs = r; if (view.tab === "sohbet") { drawTyping(); drawLog(); drawStage(); }
     }, (e) => toast(explain(e)));
     unsubs.push(logUnsub);
