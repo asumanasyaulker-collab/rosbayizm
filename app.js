@@ -30,10 +30,11 @@
   const face = (c, mood) => (c && isImg(c.image) ? c.image : ART.face(full(c), mood || "sakin"));
   function placeBg(sc) {
     if (sc && sc.custom) { const f = (view.scenes || []).find((x) => x.id === sc.custom); if (f && isImg(f.image)) return f.image; }
-    return ART.scene(ART.SCENES[sc && sc.id] ? sc.id : "kiyi", sc && sc.time);
+    return ART.scene(ART.SCENES[sc && sc.id] ? sc.id : gen().scene, sc && sc.time);
   }
   const setBg = (el, sc) => { const u = placeBg(sc); el.style.backgroundImage = `url("${u}")`; if (el.matches(".backdrop,.lobby")) { if (u.startsWith("data:")) el.dataset.photo = 1; else delete el.dataset.photo; el.style.imageRendering = el.dataset.photo ? "auto" : ""; fit(el); } };
-  const placeName = (sc) => (sc.name || ART.SCENES[sc.id] || "Yeni mekân") + (sc.custom ? "" : ", " + (ART.TIMES[sc.time] || "Tutulma").toLocaleLowerCase("tr"));
+  const timeName = (t, now) => (now ? { gunduz: "Gündüz", aksam: "Akşam", gece: "Gece" }[t] || "Gündüz" : ART.TIMES[t] || "Tutulma");
+  const placeName = (sc) => (sc.name || ART.SCENES[sc.id] || "Yeni mekân") + (sc.custom ? "" : ", " + timeName(sc.time, /^[gs]_/.test(sc.id)).toLocaleLowerCase("tr"));
   function nameColor(c) {
     const n = c && ART.NATIONS[c.nation]; let h = n ? n[2] : ((c && c.look) || {}).liningColor; if (!/^#[0-9a-f]{6}$/i.test(h || "")) h = "#d8ad5c";
     let p = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); while (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2] < 150) p = p.map((v) => v + (255 - v) * 0.12);
@@ -94,17 +95,38 @@
     if (view.story) frame(); else storyChanged();
   }
 
-  const porch = () => `<div class="banners" aria-hidden="true">${Object.entries(ART.NATIONS).filter(([k]) => k !== "ada").map(([k, n]) => `<span style="background:${n[2]}">${ART.sigil(k, 33)}</span>`).join("")}</div><canvas class="actor l"></canvas><canvas class="actor r"></canvas>`;
-  function wake() { animate($(".actor.l"), () => [ART.PRESETS.kumandan[1], "sakin", "", 0]); animate($(".actor.r"), () => [ART.PRESETS.ortulu[1], "sakin", "", 0]); }
   const WORLD = "Yedi ölümcül günah, yedi büyük ülkeyi temsil eder: Ira (öfke), Superbia (kibir), Avaritia (açgözlülük), Luxuria (şehvet), Invidia (haset), Gula (oburluk), Acedia (tembellik).\n\nIra en güçlü ülkedir ve anakaradaki diğer ülkelerin birkaçını sömürgesi yapmıştır.\n\nAcedia hiç kan dökmeden ülkesinden vazgeçince prens isyan çıkarır ve herkesin sürüldüğü adada yeni bir krallık kurmaya karar verir.\n\nHava: Karanlık orta çağ, çöllerle kaplı bir evrende bir ada ülkesi.";
+  /* ---------- Tür: her hikâyenin dönemi; mekânları, kıyafetleri, görünümü ve yapay zekâyı belirler ---------- */
+  const OWN = "DÜNYA VE KURALLAR bundan farklı bir şey söylüyorsa o geçerlidir.";
+  const GENRE = {
+    orta: { name: "Orta çağ", text: "Krallıklar, kaleler, kılıç", heroes: ["kumandan", "ortulu"], start: "kral", notes: WORLD, spot: "Kuzey Kulesi", era: `Dönem: orta çağ havasında kurgusal bir dünya. Modern eşya, teknoloji ve kurum yoktur. ${OWN}`, talk: " Orta çağda geçmesi eski ya da ağdalı konuşmayı gerektirmez.", arms: { 4: "Yumruk, hançer", 6: "Kısa silah, yay", 8: "Kılıç, mızrak", 12: "Balta, dev silah" } },
+    gunumuz: { name: "Günümüz", text: "Şehir, ev, okul, iş", heroes: ["motor_k", "kispalto_e"], start: "gunluk_k", notes: "", spot: "Köşedeki kafe", hint: "Örneğin: Büyük bir şehirde aynı apartmanda yaşayan iki komşu. Sonbahar. Büyü yok.", era: `Dönem: GÜNÜMÜZ. Telefon, internet, araba, iş, okul ve şehir hayatı olağandır. Krallık, kılıç ya da büyü kendiliğinden ortaya çıkmaz. ${OWN}`, talk: " Bugün yaşayan biri gibi konuş; argoyu abartma.", arms: { 4: "Yumruk", 6: "Bıçak, sopa", 8: "Tabanca", 12: "Tüfek" } },
+    gelecek: { name: "Gelecek", text: "Siberpunk, neon, makineler", heroes: ["gecebicagi_k", "sibernetik_e"], start: "kurye_k", notes: "", spot: "Alt kattaki kulüp", hint: "Örneğin: Yağmurun hiç dinmediği dev bir şehir. Her şeyin sahibi şirketler. Herkesin bedeninde bir makine parçası var.", era: `Dönem: GELECEK, siberpunk havası. Dev şehirler, güçlü şirketler, sibernetik parçalar, yapay zekâ ve neon ışıkları olağandır. Krallık ya da büyü kendiliğinden ortaya çıkmaz. ${OWN}`, talk: " Gelecekte geçmesi teknik terim yığmayı gerektirmez; sokaktaki biri gibi konuş.", arms: { 4: "Yumruk, bıçak", 6: "Tabanca", 8: "Katana, enerji tüfeği", 12: "Ağır silah, mekanik kol" } },
+    serbest: { name: "Serbest", text: "Hepsi bir arada, kuralı siz koyun", heroes: ["gecebicagi_k", "kumandan"], start: "gunluk_k", notes: "", spot: "Eski liman", hint: "Nasıl bir dünya? Hangi dönem? Büyü var mı? Birkaç cümle yeter.", era: "Dönemi ve türü DÜNYA VE KURALLAR kısmından ve sohbetten anla; ona uymayan eşya, kurum ya da sözcük kullanma.", talk: " Hikâyenin dönemi ne olursa olsun ağdalı konuşma.", arms: { 4: "Yumruk, hançer", 6: "Kısa silah, yay", 8: "Kılıç, tabanca", 12: "Balta, ağır silah" } }
+  };
+  Object.keys(GENRE).forEach((k) => Object.assign(GENRE[k], ART.GENRES[k] || { scene: "g_cati", sets: null }));
+  const gid = (st) => (st && GENRE[st.genre] ? st.genre : "orta"), gen = (st) => GENRE[gid(st || view.story)];
+  const dress = (k) => { document.documentElement.dataset.tur = k; pref.set("tur", k); }; // sitenin renkleri ve yazısı
+  // Başka dönemin parçası mı? Takımlarda geçenler ve o döneme çizilenler o türe aittir.
+  const ERA = ["top", "sleeve", "hands", "bottom", "feet", "cloak", "shoulder", "belt", "item", "extras"], used = {};
+  function fits(g, k, v) {
+    if (!GENRE[g].sets || !ERA.includes(k) || (k === "extras" && ART.YUZ.includes(v))) return true;
+    const isNew = (ART.ERA[k] || []).includes(v); if (g === "orta") return !isNew; if (isNew || v === "yok") return true;
+    const u = (used[g] = used[g] || GENRE[g].sets.flatMap((n) => Object.values(ART.OUTFITS[n])).flatMap((o) => [o, o.k || {}, o.e || {}]));
+    return u.some((o) => (k === "extras" ? (o.extras || []).includes(v) : o[k] === v));
+  }
+
+  const porch = (g) => `${g === "orta" ? `<div class="banners" aria-hidden="true">${Object.entries(ART.NATIONS).filter(([k]) => k !== "ada").map(([k, n]) => `<span style="background:${n[2]}">${ART.sigil(k, 33)}</span>`).join("")}</div>` : ""}<canvas class="actor l"></canvas><canvas class="actor r"></canvas>`;
+  function wake(g) { GENRE[g].heroes.forEach((h, i) => animate($(i ? ".actor.r" : ".actor.l"), () => [ART.PRESETS[h][1], "sakin", "", 0])); }
   function login() {
     stop(); document.title = SITE;
-    app.innerHTML = `<main class="lobby login">${porch()}
+    const g = GENRE[pref.get("tur")] ? pref.get("tur") : "orta"; dress(g);
+    app.innerHTML = `<main class="lobby login">${porch(g)}
       <form class="sheet"><h1>${esc(SITE)}</h1><p>İkinize ait hikâyelere devam etmek için giriş yap.</p>
       <label class="field">E-posta<input name="mail" type="email" autocomplete="username" required></label>
       <label class="field">Şifre<input name="pw" type="password" autocomplete="current-password" required></label>
       <button class="btn main">Giriş yap</button><p class="err" role="alert" hidden></p></form></main>`;
-    setBg($(".lobby"), { id: "kiyi", time: hourTime() }); wake();
+    setBg($(".lobby"), { id: GENRE[g].scene, time: hourTime() }); wake(g);
     $("form").onsubmit = async (e) => {
       e.preventDefault(); const f = e.target, b = $(".btn", f), er = $(".err", f); b.disabled = true; er.hidden = true;
       try { await store.signIn(f.mail.value.trim(), f.pw.value); } catch (x) { er.textContent = explain(x); er.hidden = false; b.disabled = false; }
@@ -113,15 +135,15 @@
 
   function lobby() {
     document.title = SITE;
-    const list = (stories || []).slice().reverse();
-    app.innerHTML = `<main class="lobby">${porch()}
+    const list = (stories || []).slice().reverse(), g = gid(list[0]); dress(g);
+    app.innerHTML = `<main class="lobby">${porch(g)}
       <div class="sheet"><h1>${esc(SITE)}</h1><p>${list.length ? "Hangi hikâyeye devam ediyorsunuz?" : "Henüz hikâyeniz yok. İlkini başlatın."}</p>
       ${store.demo ? `<p class="demo-note">Deneme modundasın. Yazdıkların sadece bu tarayıcıda kalır. İkinizin de girebilmesi için README dosyasındaki kurulumu yap.</p>` : ""}
-      <ul class="stories">${list.map((s) => `<li><button data-open="${esc(s.id)}"><span>${esc(s.title)}</span></button></li>`).join("")}</ul>
+      ${[...new Set(list.map(gid))].map((k) => `<section class="shelf" data-tur="${k}"><h2>${GENRE[k].name}</h2><ul class="stories">${list.filter((s) => gid(s) === k).map((s) => `<li><button data-open="${esc(s.id)}"><span>${esc(s.title)}</span></button></li>`).join("")}</ul></section>`).join("")}
       <button class="btn main" data-new>Yeni hikâye</button>
       <div class="lobby-foot"><span class="hint push">${esc(user.name)} olarak girdin</span>${footButtons()}</div></div></main>`;
-    setBg($(".lobby"), { id: "kiyi", time: hourTime() }); wake();
-    $$("[data-open]").forEach((b) => { const s = list.find((x) => x.id === b.dataset.open); setBg(b, s.scene && !s.scene.custom ? s.scene : { id: "arsiv", time: "aksam" }); b.onclick = () => go(s.id); });
+    setBg($(".lobby"), { id: GENRE[g].scene, time: hourTime() }); wake(g);
+    $$("[data-open]").forEach((b) => { const s = list.find((x) => x.id === b.dataset.open); setBg(b, s.scene && !s.scene.custom ? s.scene : { id: gid(s) === "orta" ? "arsiv" : gen(s).scene, time: "aksam" }); b.onclick = () => go(s.id); });
     $("[data-new]").onclick = () => storyForm();
     wireFoot(app);
   }
@@ -132,15 +154,19 @@
   }
 
   function storyForm(s) {
+    let g = s ? gid(s) : "orta";
     const d = dialog(`<form method="dialog"><h2>${s ? "Hikâyeyi düzenle" : "Yeni hikâye"}</h2>
+      <fieldset class="genres"><legend>Türü</legend><div class="places">${Object.entries(GENRE).map(([k, x]) => `<button type="button" data-genre="${k}"><span><b>${x.name}</b>${x.text}</span></button>`).join("")}</div><p class="hint">${s ? "Değiştirirsen mekânlar, kıyafetler ve yapay zekânın dili yeni türe geçer. Yazdıklarınız ve karakterler olduğu gibi kalır." : "Mekânlar, kıyafetler ve yapay zekânın dili buna göre gelir. Her hikâyenin sohbeti, karakterleri ve kitabı ayrıdır."}</p></fieldset>
       <label class="field">Hikâyenin adı<input name="title" maxlength="90" required value="${esc(s && s.title)}"></label>
-      <label class="field">Dünya ve kurallar <small>İsteğe bağlı. Tür, dönem, önemli yerler. Yapay zekâ kitabı yazarken bunu da okur.</small><textarea name="notes" rows="7" maxlength="6000">${esc(s ? s.notes : WORLD)}</textarea></label>
-      <div class="row end">${s ? `<button type="button" class="btn quiet danger push" data-del>Hikâyeyi sil</button>` : ""}<button type="button" class="btn" data-close>Vazgeç</button><button class="btn main" value="ok">${s ? "Kaydet" : "Hikâyeyi başlat"}</button></div></form>`);
+      <label class="field">Dünya ve kurallar <small>İsteğe bağlı. Dönem, önemli yerler, kurallar. Yapay zekâ bunu okur.</small><textarea name="notes" rows="7" maxlength="6000">${esc(s ? s.notes : WORLD)}</textarea></label>
+      <div class="row end">${s ? `<button type="button" class="btn quiet danger push" data-del>Hikâyeyi sil</button>` : ""}<button type="button" class="btn" data-close>Vazgeç</button><button class="btn main" value="ok">${s ? "Kaydet" : "Hikâyeyi başlat"}</button></div></form>`, "wide");
+    const ta = $("textarea", d), mark = () => { d.dataset.tur = g; $$("[data-genre]", d).forEach((b) => b.setAttribute("aria-pressed", b.dataset.genre === g)); ta.placeholder = GENRE[g].hint || ""; }; mark();
+    $$("[data-genre]", d).forEach((b) => { const k = b.dataset.genre; setBg(b, { id: GENRE[k].scene, time: k === "gelecek" ? "gece" : "aksam" }); b.onclick = () => { if (!s && ta.value.trim() === GENRE[g].notes.trim()) ta.value = GENRE[k].notes; g = k; mark(); }; });
     $("form", d).onsubmit = guard(async (e) => {
-      e.preventDefault(); const f = e.target, data = { title: f.title.value.trim(), notes: f.notes.value.trim() }; if (!data.title) return;
+      e.preventDefault(); const f = e.target, data = { title: f.title.value.trim(), notes: f.notes.value.trim(), genre: g }; if (!data.title) return;
       d.close();
       if (s) await store.set("stories", s.id, data);
-      else { const id = await store.add("stories", { ...data, scene: { id: "kiyi", time: "gunduz" }, bookedUntil: null }); go(id, "karakterler"); }
+      else { const id = await store.add("stories", { ...data, scene: { id: GENRE[g].scene, time: g === "gelecek" ? "gece" : "gunduz" }, bookedUntil: null }); go(id, "karakterler"); }
     });
     if (s) $("[data-del]", d).onclick = guard(async () => {
       d.close();
@@ -230,7 +256,7 @@
     if (!view.sid || !stories) return;
     const s = stories.find((x) => x.id === view.sid);
     if (!s) { app.innerHTML = `<main class="lobby"><div class="sheet"><h1>Bulunamadı</h1><p>Bu hikâye silinmiş ya da bağlantı yanlış.</p><button class="btn main">Hikâyelere dön</button></div></main>`; $(".btn").onclick = () => go(); return; }
-    const first = !view.story, old = view.story; view.story = s; title(); tune(old);
+    const first = !view.story, old = view.story; view.story = s; dress(gid(s)); title(); tune(old);
     if (first) return frame();
     if (old.title !== s.title) $(".bar h1").textContent = s.title;
     if (view.tab === "sohbet") { if (old.narrator !== s.narrator) voices(); drawStage(); }
@@ -351,6 +377,7 @@
   function narrPrompt(wish, forced, fix) {
     const land = (x) => (ART.NATIONS[x.nation] ? ` (${ART.NATIONS[x.nation][0]}, ${ART.NATIONS[x.nation][1].toLocaleLowerCase("tr")})` : ""), all = view.chars.map((x) => x.name).join(", ") || "oyuncular", love = romantic(wish);
     return `Bir rol yapma hikâyesinin ANLATICISISIN. Karakterleri iki gerçek insan oynuyor; sen dünyayı anlatıyorsun.
+${gen().era}
 
 Kurallar:
 - Görevin DÜNYA: mekân, hava, ışık, sesler, eşyalar, kalabalığın genel hali, olanların çevredeki etkisi. Üçüncü kişi ağzından, sade ve somut yaz; benzetme yığma. 1-3 cümle yeter.
@@ -360,7 +387,7 @@ Kurallar:
 - Türkçe yaz; sohbet başka bir dildeyse o dilde yaz.
 - Kaldıkları yerden devam et: zamanı ya da mekânı atlatma, sahneyi bitirme, yazılanları tekrarlama. "Ne yapacaksın?" diye sorma, seçenek listeleme.
 - Önceki [ANLATICI] satırlarının üslubunu örnek alma; yanlış yazılmış olabilirler.
-- Büyük dönüm noktalarına (ölüm, savaşın sonucu, krallığın kaderi) tek başına karar verme.
+- Büyük dönüm noktalarına (ölüm, savaşın sonucu, bir ülkenin ya da şehrin kaderi) tek başına karar verme.
 - [ZAR] satırlarındaki sonuçlar gerçekleşmiştir; sonucunu sahne olarak anlat. Zar, sayı ya da can puanından söz etme; kendin zar atma.${kidRule()}
 - [İÇ SES] satırları karakterin içinden geçenlerdir, kimse duymaz. Bunları açığa vurma, tekrarlama; en çok sahnenin havasını buna göre kur.
 - Başlık, isim ya da "Anlatıcı:" yazma.
@@ -422,13 +449,15 @@ Yalnızca şu JSON'u ver: {"hava": "sahnede şu an ne olduğu ve gerginlik, birk
     const land = (x) => (ART.NATIONS[x.nation] ? ` (${ART.NATIONS[x.nation][0]}, ${ART.NATIONS[x.nation][1].toLocaleLowerCase("tr")})` : ""), players = view.chars.filter((x) => x.owner !== "npc");
     return `Bir rol yapma hikâyesinde "${c.name}" adlı yan karakteri (NPC) canlandırıyorsun. Diğer karakterleri gerçek insanlar oynuyor.
 
+${gen().era}
+
 KİMSİN: ${c.name}${land(c)}
 ${c.bio || "Hakkında bilgi verilmemiş; hikâyeye uygun, tutarlı bir kişilik benimse."}
 
 Kurallar:
 - Yalnızca ${c.name} olarak yaz. Oyuncuların karakterlerinin (${players.map((x) => x.name).join(", ") || "oyuncular"}) ne söylediğine, yaptığına ya da hissettiğine asla karar verme.
 - Türkçe yaz; sohbet başka bir dildeyse o dilde yaz. Çoğu zaman 1-4 cümle yeter.
-- DOĞAL KONUŞ: Gerçek bir insanın o an ağzından çıkacağı gibi, gündelik ve sade Türkçeyle konuş. Kısa cümleler kur; bazen tek kelime, yarım cümle ya da "hı", "yani", "bilmem" yeter. Şiirsel, tumturaklı, atasözü gibi ya da nutuk atar gibi konuşma. Benzetme, mecaz ve "gölgeler, kader, küller, fısıltılar" gibi süslü sözlerden kaçın. Orta çağda geçmesi eski ya da ağdalı konuşmayı gerektirmez.
+- DOĞAL KONUŞ: Gerçek bir insanın o an ağzından çıkacağı gibi, gündelik ve sade Türkçeyle konuş. Kısa cümleler kur; bazen tek kelime, yarım cümle ya da "hı", "yani", "bilmem" yeter. Şiirsel, tumturaklı, atasözü gibi ya da nutuk atar gibi konuşma. Benzetme, mecaz ve "gölgeler, kader, küller, fısıltılar" gibi süslü sözlerden kaçın.${gen().talk}
 - Böyle deme: "Gözlerindeki fırtına, ruhumun kapılarını zorluyor." Böyle de: "Öyle bakma. Kızacaksan kız, ama bir şey söyle."
 - Kim olduğuna göre konuş: bir asker, bir soylu, bir hancı aynı cümleyi kurmaz. Süslü konuşma ancak KİMSİN bölümünde yazıyorsa olur.
 - Çoğu mesaj konuşma olsun. Hareketi *yıldız* arasına al, en çok bir iki kısa hareket yaz; her mesajda hareket gerekmez. Mesajın başına adını yazma.
@@ -614,7 +643,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
   }
 
   /* ---------- Zar ve dövüş ---------- */
-  const DICE = [4, 6, 8, 10, 12, 20, 100], ARMS = { 4: "Yumruk, hançer", 6: "Kısa silah, yay", 8: "Kılıç, mızrak", 12: "Balta, dev silah" };
+  const DICE = [4, 6, 8, 10, 12, 20, 100];
   const roll = (n) => { const a = new Uint32Array(1), top = Math.floor(4294967296 / n) * n; do crypto.getRandomValues(a); while (a[0] >= top); return (a[0] % n) + 1; };
   const num = (v, lo, hi, d) => { v = Math.round(+v); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
   const maxOf = (c) => num(c.maxHp, 1, 200, 20), hpOf = (c) => (c.hp == null ? maxOf(c) : num(c.hp, 0, maxOf(c), 0)), sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "");
@@ -655,7 +684,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
       else if (tab === "vur") {
         const foes = all.filter((c) => c.id !== who && !ART.isKid(c.look)), from = mine.filter((c) => !ART.isKid(c.look)); if (!from.some((c) => c.id === who)) who = (from[0] || {}).id || ""; if (!foes.some((c) => c.id === foe) || foe === who) foe = (foes.find((c) => c.id !== who) || {}).id || "";
         const a = find(who), b = find(foe);
-        body.innerHTML = a && b ? `<fieldset><legend>Saldıran</legend>${pickers(from, "who", who)}</fieldset><fieldset><legend>Hedef</legend>${pickers(foes.filter((c) => c.id !== who), "foe", foe)}</fieldset><fieldset><legend>Silahı</legend><div class="opts">${Object.entries(ARMS).map(([n, t]) => `<button type="button" data-arm="${n}" aria-pressed="${+n === arm}">${t}</button>`).join("")}</div></fieldset>
+        body.innerHTML = a && b ? `<fieldset><legend>Saldıran</legend>${pickers(from, "who", who)}</fieldset><fieldset><legend>Hedef</legend>${pickers(foes.filter((c) => c.id !== who), "foe", foe)}</fieldset><fieldset><legend>Silahı</legend><div class="opts">${Object.entries(gen().arms).map(([n, t]) => `<button type="button" data-arm="${n}" aria-pressed="${+n === arm}">${t}</button>`).join("")}</div></fieldset>
           <p class="hint">İkisi de 20 yüzlü zar atar. ${esc(a.name)} gücünü (${stat(a, "power")}), ${esc(b.name)} savunmasını (${stat(b, "guard")}) ekler. Saldırı yüksekse isabet eder ve 1-${arm} arası hasar${stat(a, "power") ? `, artı ${stat(a, "power")}` : ""} verir. 20 gelirse hasar ikiye katlanır, 1 gelirse boşa gider.</p><p>${esc(b.name)}: ${hpOf(b)}/${maxOf(b)} can</p><div class="row end"><button type="button" class="btn main" data-hit ${hpOf(a) && hpOf(b) ? "" : "disabled"}>${!hpOf(a) ? "Saldıran yerde yatıyor" : !hpOf(b) ? "Hedef zaten yerde" : "Saldır"}</button></div>` : `<p>Dövüş için en az iki yetişkin karakter gerekiyor. Rakip bir NPC de olabilir.</p>`;
       } else body.innerHTML = all.length ? `<div class="stats">${all.map((c) => `<div class="stat" data-c="${esc(c.id)}"><img alt="" src="${face(c)}"><div><b>${esc(c.name)}</b><i class="hp"><u style="width:${Math.round((hpOf(c) / maxOf(c)) * 100)}%"></u></i><div class="steps">${[["hp", "Can", `${hpOf(c)}/${maxOf(c)}`], ["maxHp", "En çok can", maxOf(c)], ["power", "Güç", stat(c, "power")], ["guard", "Savunma", stat(c, "guard")]].map(([k, n, x]) => `<span>${n}<button type="button" data-st="${k}" data-by="-1" aria-label="${esc(c.name)}, ${n} azalt">−</button><em>${x}</em><button type="button" data-st="${k}" data-by="1" aria-label="${esc(c.name)}, ${n} artır">+</button></span>`).join("")}</div></div></div>`).join("")}</div><div class="row end"><button type="button" class="btn" data-heal>Herkesi iyileştir</button></div>` : `<p>Önce bir karakter oluştur.</p>`;
       $$("[data-in]", d).forEach((i) => { if (keep[i.dataset.in] != null) i.value = keep[i.dataset.in]; });
@@ -682,20 +711,22 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
 
   /* ---------- Mekân ---------- */
   function places() {
-    const cur = view.story.scene || {}; let time = cur.time || "gunduz";
-    const d = dialog(`<div class="dlg"><h2>Mekân değiştir</h2><div class="opts" role="group" aria-label="Günün saati">${Object.entries(ART.TIMES).map(([k, n]) => `<button data-t="${k}" aria-pressed="${k === time}">${n}</button>`).join("")}</div><label class="field">Buranın hikâyedeki adı <small>İsteğe bağlı. Mekânı seçmeden önce yaz, örneğin "Kuzey Kulesi".</small><input maxlength="60" data-name></label><div class="places"></div><div class="row end"><button class="btn" data-close>Kapat</button></div></div>`, "wide");
+    const cur = view.story.scene || {}; let time = cur.time || "gunduz", every = false; const g = gid(view.story);
+    const d = dialog(`<div class="dlg"><h2>Mekân değiştir</h2><div class="opts" role="group" aria-label="Günün saati">${Object.entries(ART.TIMES).map(([k, n]) => `<button data-t="${k}" aria-pressed="${k === time}">${timeName(k, g !== "orta")}</button>`).join("")}</div><label class="field">Buranın hikâyedeki adı <small>İsteğe bağlı. Mekânı seçmeden önce yaz, örneğin "${gen().spot}".</small><input maxlength="60" data-name></label><div class="places"></div><div class="row end"><button class="btn" data-close>Kapat</button></div></div>`, "wide");
     const choose = guard(async (sc) => {
       const n = $("[data-name]", d).value.trim(); if (n) sc.name = n; d.close();
       await store.set("stories", view.sid, { scene: { id: sc.id || null, time: sc.time || null, custom: sc.custom || null, name: sc.name || null } });
       await store.add(`stories/${view.sid}/messages`, { kind: "scene", by: user.uid, text: placeName(sc), scene: sc });
     });
     const draw = () => {
-      const g = $(".places", d);
+      const el = $(".places", d);
       const tile = ([k, n]) => `<button data-s="${k}" ${!cur.custom && cur.id === k && cur.time === time ? "aria-current=true" : ""}><span>${n}</span></button>`, all = Object.entries(ART.SCENES);
-      g.innerHTML = `<h3>Genel</h3>` + all.filter(([k]) => !k.includes("_")).map(tile).join("") + `<h3>Yedi ülke</h3>` + all.filter(([k]) => k.includes("_")).map(tile).join("") + `<h3>Sizin resimleriniz</h3>` + view.scenes.map((s) => `<button data-c="${esc(s.id)}" ${cur.custom === s.id ? "aria-current=true" : ""}><span>${esc(s.name)}</span></button>`).join("") + `<button class="add" data-up>Kendi resmini ekle</button>`;
-      $$("[data-s]", g).forEach((b) => { setBg(b, { id: b.dataset.s, time }); b.onclick = () => choose({ id: b.dataset.s, time }); });
-      $$("[data-c]", g).forEach((b) => { const s = view.scenes.find((x) => x.id === b.dataset.c); setBg(b, { custom: s.id }); b.onclick = () => choose({ custom: s.id, name: s.name }); });
-      $("[data-up]", g).onclick = guard(async () => {
+      const sec = { orta: [["Genel", /^[^_]+$/], ["Yedi ülke", /^(?![gs]_).+_/]], gunumuz: [["Günümüz", /^g_/]], gelecek: [["Gelecek", /^s_/]] }, show = every || g === "serbest" ? Object.values(sec).flat() : sec[g];
+      el.innerHTML = show.map(([h, re]) => `<h3>${h}</h3>` + all.filter(([k]) => re.test(k)).map(tile).join("")).join("") + (show.length < 4 ? `<button class="add" data-every>Başka dönemlerin mekânlarını da göster</button>` : "") + `<h3>Sizin resimleriniz</h3>` + view.scenes.map((s) => `<button data-c="${esc(s.id)}" ${cur.custom === s.id ? "aria-current=true" : ""}><span>${esc(s.name)}</span></button>`).join("") + `<button class="add" data-up>Kendi resmini ekle</button>`;
+      $$("[data-s]", el).forEach((b) => { setBg(b, { id: b.dataset.s, time }); b.onclick = () => choose({ id: b.dataset.s, time }); });
+      $$("[data-c]", el).forEach((b) => { const s = view.scenes.find((x) => x.id === b.dataset.c); setBg(b, { custom: s.id }); b.onclick = () => choose({ custom: s.id, name: s.name }); });
+      if ($("[data-every]", el)) $("[data-every]", el).onclick = () => { every = true; draw(); };
+      $("[data-up]", el).onclick = guard(async () => {
         const f = await pickFile(); if (!f) return;
         const image = await shrink(f, 1400, "image/jpeg", 700000), name = $("[data-name]", d).value.trim() || f.name.replace(/\.[^.]+$/, "").slice(0, 60);
         const id = await store.add(`stories/${view.sid}/scenes`, { name, image, by: user.uid });
@@ -741,7 +772,8 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     throw new Error("Resim çok büyük. Daha küçük bir resim dene.");
   }
   /* ---------- Gardırop: her karakterin kendi kıyafetleri + ortak dolap ---------- */
-  const DOLAP = "stories/_dolap/outfits", outfitOrder = () => [...Object.keys(ART.SETS).filter((n) => n !== "ozel"), ...Object.keys(ART.OUTFITS).filter((n) => !ART.SETS[n]), "ozel"];
+  const DOLAP = "stories/_dolap/outfits", outfitOrder = (every) => [...Object.keys(ART.SETS).filter((n) => n !== "ozel"), ...Object.keys(ART.OUTFITS).filter((n) => !ART.SETS[n]), "ozel"].filter((n) => every || !gen().sets || gen().sets.includes(n)).sort((a, b) => (gen().sets && !gen().sets.includes(a)) - (gen().sets && !gen().sets.includes(b)));
+  const ours = (o, every) => every || o.char || !gen().sets || (o.genre || "orta") === gid(view.story) || o.genre === "serbest"; // ortak dolapta bu türün kıyafetleri
   const sameWear = (a, b) => { const f = (w) => JSON.stringify(Object.keys(w).sort().map((k) => [k, Array.isArray(w[k]) ? [...w[k]].sort() : w[k]])); return f(a) === f(b); };
   const canDress = (c) => c && (c.owner === user.uid || c.owner === "npc") && !isImg(c.image) && !(c.look && c.look.build === "bebek");
   function wardrobe(id) {
@@ -749,8 +781,8 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     const path = `stories/${view.sid}/characters`, base = { ...ART.DEFAULT_LOOK, ...(c0.look && c0.look.v === 3 ? ART.modern(c0.look) : c0.look || {}), g: 1 }, nation = c0.nation; base.extras = [...(base.extras || [])];
     let look = { ...base }, tab = "own", all = [], sel = "", loaded = false; const pick = new Set();
     const T = { own: "Gardırop", ready: "Hazır kıyafetler", common: "Ortak dolap" };
-    const ready = outfitOrder().flatMap((n) => Object.keys(ART.OUTFITS[n]).filter((k) => k !== "dugun" || !ART.isKid(base)).map((k) => ({ id: n + "." + k, name: ART.NATIONS[n] ? `${ART.NATIONS[n][0]}, ${ART.CLASSES[k].toLocaleLowerCase("tr")}` : ART.CLASSES[k], wear: ART.strip(ART.wear(n, k, base, "hepsi", false, base.cut || "")) })));
-    const list = () => (tab === "ready" ? ready : all.filter((o) => (tab === "own" ? o.char === id : !o.char))), put = (o) => ART.kidSafe({ ...ART.wear(o.wear, "", base), cut: base.cut || "" });
+    let every = false; const ready = () => outfitOrder(every).flatMap((n) => Object.keys(ART.OUTFITS[n]).filter((k) => k !== "dugun" || !ART.isKid(base)).map((k) => ({ id: n + "." + k, name: ART.NATIONS[n] ? `${ART.NATIONS[n][0]}, ${ART.CLASSES[k].toLocaleLowerCase("tr")}` : ART.CLASSES[k], wear: ART.strip(ART.wear(n, k, base, "hepsi", false, base.cut || "")) })));
+    const list = () => (tab === "ready" ? ready() : all.filter((o) => (tab === "own" ? o.char === id : !o.char && ours(o, every)))), put = (o) => ART.kidSafe({ ...ART.wear(o.wear, "", base), cut: base.cut || "" });
     const d = dialog(`<form method="dialog"><h2>Gardırop: ${esc(c0.name)}</h2><div class="maker robe"><div class="preview"><div class="pic"><canvas role="img" aria-label="Kıyafet önizlemesi"></canvas></div></div><div>
       <div class="tabs" role="tablist">${Object.entries(T).map(([k, n]) => `<button type="button" role="tab" data-t="${k}">${n}</button>`).join("")}</div><p class="hint" data-hint style="margin-bottom:10px"></p><div class="opts wear" data-list></div>
       <div class="row keep" data-save><input data-oname maxlength="40" aria-label="Kıyafetin adı" placeholder="Kıyafetin adı, örn. Balo"><button type="button" class="btn" data-osave>Üstündekini ekle</button></div></div></div>
@@ -763,18 +795,19 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     const draw = () => {
       const l = list(), el = $("[data-list]", d), t0 = tab;
       $("[data-hint]", d).textContent = tab === "own" ? "Bu karakterin kıyafetleri. Dokun, üstünde gör, beğenirsen giydir." : tab === "ready" ? "İstediğin kadarını işaretle, hepsini birden gardıroba ekle." : "İkinizin paylaştığı kıyafetler. İstediğin kadarını işaretleyip gardıroba ekleyebilirsin.";
-      el.innerHTML = l.length ? l.map((o) => `<div class="kept"><button type="button" data-o="${esc(o.id)}"><img class="px" alt="">${esc(o.name)}</button>${tab === "ready" ? "" : `<button type="button" class="drop" data-odel="${esc(o.id)}" aria-label="${esc(o.name)} kıyafetini sil">×</button>`}</div>`).join("") : `<p class="hint">${!loaded ? "Yükleniyor…" : tab === "own" ? "Gardırop boş. Hazır kıyafetlerden seç ya da üstündekini ekle." : "Ortak dolap boş."}</p>`;
+      el.innerHTML = l.length ? l.map((o) => `<div class="kept"><button type="button" data-o="${esc(o.id)}"><img class="px" alt="">${esc(o.name)}</button>${tab === "ready" ? "" : `<button type="button" class="drop" data-odel="${esc(o.id)}" aria-label="${esc(o.name)} kıyafetini sil">×</button>`}</div>`).join("") : `<p class="hint">${!loaded ? "Yükleniyor…" : tab === "own" ? "Gardırop boş. Hazır kıyafetlerden seç ya da üstündekini ekle." : every ? "Ortak dolap boş." : "Ortak dolapta bu türden kıyafet yok."}</p>`; if (tab !== "own" && !every && gen().sets) el.insertAdjacentHTML("beforeend", `<button type="button" class="more" data-every>Başka dönemlerin kıyafetlerini de göster</button>`);
       $$("[data-o]", el).forEach((b, i) => setTimeout(() => { if (d.open && tab === t0 && b.isConnected) b.firstChild.src = ART.character({ ...put(l[i]), nation }, "sakin"); }, i * 12)); marks();
     };
     const stop = store.watch(DOLAP, {}, (r) => { all = r.filter((o) => o.wear); loaded = true; if (d.open && tab !== "ready") draw(); }, (e) => toast(explain(e))); d.addEventListener("close", stop); draw();
     d.addEventListener("click", guard(async (e) => {
       const t = e.target.closest("[data-t]"), o = e.target.closest("[data-o]"), del = e.target.closest("[data-odel]");
-      if (t) { tab = t.dataset.t; pick.clear(); sel = ""; look = { ...base }; draw(); }
+      if (e.target.closest("[data-every]")) { every = true; draw(); }
+      else if (t) { tab = t.dataset.t; pick.clear(); sel = ""; look = { ...base }; draw(); }
       else if (del) { const x = all.find((q) => q.id === del.dataset.odel); if (x && await ask("Kıyafet silinsin mi?", x.char ? `${x.name} gardıroptan kalkar. Karakter onu giyiyorsa üstünde kalır.` : `${x.name} ortak dolaptan ikiniz için de kalkar. Onu giyen karakterler değişmez.`, "Kıyafeti sil")) { pick.delete(x.id); await store.del(DOLAP, x.id); } }
       else if (o) { const k = o.dataset.o, x = list().find((q) => q.id === k); if (!x) return; if (tab === "own") { sel = sel === k ? "" : k; look = sel ? put(x) : { ...base }; } else if (pick.has(k)) { pick.delete(k); const lastOne = list().filter((q) => pick.has(q.id)).pop(); look = lastOne ? put(lastOne) : { ...base }; } else { pick.add(k); look = put(x); } marks(); }
     }));
     $("[data-oname]", d).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("[data-osave]", d).click(); } };
-    $("[data-osave]", d).onclick = guard(async () => { const i = $("[data-oname]", d), own = tab === "own", name = i.value.trim() || `Kıyafet ${list().length + 1}`; i.value = ""; await store.add(DOLAP, { name, wear: ART.strip(look), by: user.uid, ...(own ? { char: id } : {}) }); toast(`${name} ${own ? "gardıroba" : "ortak dolaba"} eklendi.`); });
+    $("[data-osave]", d).onclick = guard(async () => { const i = $("[data-oname]", d), own = tab === "own", name = i.value.trim() || `Kıyafet ${list().length + 1}`; i.value = ""; await store.add(DOLAP, { name, wear: ART.strip(look), by: user.uid, genre: gid(view.story), ...(own ? { char: id } : {}) }); toast(`${name} ${own ? "gardıroba" : "ortak dolaba"} eklendi.`); });
     $("[data-addall]", d).onclick = guard(async (e) => {
       const own = all.filter((o) => o.char === id), fresh = list().filter((o) => pick.has(o.id) && !own.some((q) => sameWear(q.wear, o.wear))), n = pick.size - fresh.length; e.target.disabled = true;
       try { for (const o of fresh) await store.add(DOLAP, { name: o.name, wear: o.wear, by: user.uid, char: id }); } finally { e.target.disabled = false; }
@@ -789,7 +822,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
   }
   function maker(c, npc = !!c && c.owner === "npc") {
     let when = (c && c.when) || "ad";
-    let look = { ...ART.DEFAULT_LOOK, ...(c && c.look && c.look.v === 3 ? ART.modern(c.look) : ART.PRESETS.kral[1]) }, image = (c && c.image) || null, cutout = !!(c && c.cutout), nation = (c && c.nation) || "", mood = "sakin", action = "", start = 0, tab = "Hazır";
+    let look = { ...ART.DEFAULT_LOOK, ...(c && c.look && c.look.v === 3 ? ART.modern(c.look) : ART.PRESETS[gen().start][1]) }, image = (c && c.image) || null, cutout = !!(c && c.cutout), nation = (c && c.nation) || "", mood = "sakin", action = "", start = 0, tab = "Hazır";
     look.extras = [...(look.extras || [])]; look.cut = look.cut || ""; look.g = 1; /* bu kayıt güncel: eski kıyafet dönüşümü bir daha dokunmasın */ const L = ART.LABELS;
     const sw = (k) => `<fieldset data-f="${k}"><legend>${L[k]}</legend><div class="opts">${ART.SWATCHES[k].map((x, i) => `${x ? `<button type="button" class="sw" data-k="${k}" data-val="${x}" style="background:${x}" aria-label="${L[k]} ${i + 1}"></button>` : `<button type="button" data-k="${k}" data-val="">Doğal</button>`}`).join("")}<input type="color" data-color="${k}" aria-label="${L[k]}, özel renk"></div></fieldset>`;
     // yüz ve saç seçenekleri küçük resimleriyle görünür; yüzdeki izler takılardan ayrı durur
@@ -798,27 +831,28 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     let picT = 0; const pics = () => { clearTimeout(picT); picT = setTimeout(() => $$(`[data-pane="${tab}"] [data-pic]`, d).forEach((im, i) => setTimeout(() => { if (d.open) im.src = ART[PICS[im.dataset.pic]]({ ...look, cloak: ["kapuson", "tul", "pullu", "kukuleta", "duvakli"].includes(look.cloak) ? "yok" : look.cloak, extras: look.extras.filter((q) => ART.YUZ.includes(q) && q !== "boynuz"), [im.dataset.pic]: im.parentNode.dataset.val }, "sakin"); }, i * 8)), 60); };
     const dyes = `<fieldset><legend>Kıyafeti boya</legend><div class="opts"><button type="button" data-dye="">Boyama</button>${ART.DYES.map((x, i) => `<button type="button" class="sw" data-dye="${x}" style="background:${x}" aria-label="Kıyafet rengi ${i + 1}"></button>`).join("")}<input type="color" data-dyec aria-label="Kıyafet rengi, özel" value="#8c2326"></div></fieldset>`;
     let raw = null, dyed = "", part = "hepsi", keepC = "", cut = ""; const undye = () => { raw = null; dyed = ""; }, dyeAll = (c2) => { raw = raw || { ...look }; const keep = Object.fromEntries(["topColor", "bottomColor", "cloakColor", "liningColor", "bootColor"].map((q) => [q, raw[q]])); look = { ...look, ...keep }; if (c2) look = ART.dye(look, c2); else raw = null; dyed = c2; paint(); wear(); };
+    let allEras = !gen().sets; const gk = gid(view.story), eras = Object.keys(ART.GENRES).sort((a, b) => (b === gk) - (a === gk));
     const OUT = "Kıyafetler", tabs = ["Hazır", OUT, ...Object.keys(ART.GROUPS)];
     const d = dialog(`<form method="dialog"><h2>${c ? (npc ? "NPC'yi düzenle" : "Karakteri düzenle") : npc ? "Yeni NPC" : "Yeni karakter"}</h2><div class="maker"><div class="preview"><div class="pic"><canvas role="img" aria-label="Karakter önizlemesi"></canvas><img class="big" alt="Karakter önizlemesi" hidden><img class="mini px" alt="Portre"></div>
       <div data-live><div class="opts">${Object.entries(ART.MOODS).map(([k, n]) => `<button type="button" data-mood="${k}">${n}</button>`).join("")}</div><div class="opts" style="margin-top:12px">${Object.entries(ART.ACTIONS).map(([k, n]) => `<button type="button" data-act="${k}">${n[0]}</button>`).join("")}</div></div>
       <div class="row" style="margin-top:8px"><button type="button" class="btn quiet" data-rand>Rastgele</button><button type="button" class="btn quiet" data-img>Kendi resmini yükle</button><button type="button" class="btn quiet" data-noimg>Piksel karaktere dön</button></div></div>
       <div><label class="field">Adı<input name="cname" maxlength="60" required value="${esc(c && c.name)}"></label>
       <div data-look><div class="tabs" role="tablist">${tabs.map((t) => `<button type="button" role="tab" data-tabx="${t}">${t}</button>`).join("")}</div>
-      <div data-pane="Hazır"><p class="hint" style="margin-bottom:10px">Birinden başla, sonra diğer sekmelerde her parçayı değiştir.</p><div class="opts">${Object.entries(ART.PRESETS).map(([k, p]) => `<button type="button" data-preset="${k}">${p[0]}</button>`).join("")}</div></div>
-      <div data-pane="${OUT}"><p class="hint" style="margin-bottom:10px">Yüzü, saçı ve bedeni aynı kalır. Bütün takımı giydir ya da tek parça alıp ülkeleri karıştır.</p><fieldset><legend>Ne alınsın?</legend><div class="opts">${Object.entries(ART.PARTS).map(([k, p]) => `<button type="button" data-part="${k}">${p[0]}</button>`).join("")}</div></fieldset><fieldset><legend>Kesim</legend><div class="opts"><button type="button" data-cut="">Bedenine göre</button><button type="button" data-cut="kadin">Kadın kesimi</button><button type="button" data-cut="erkek">Erkek kesimi</button></div></fieldset><fieldset><legend>Renkler</legend><div class="opts"><button type="button" data-keep="">Kıyafetin renkleri</button><button type="button" data-keep="1">Kendi renklerimi koru</button></div></fieldset>${dyes}<fieldset><legend>${c ? "Gardırop ve ortak dolap" : "Ortak dolap"}</legend><p class="hint" style="margin-bottom:8px">${c ? "Kaydettiğin kıyafet bu karakterin gardırobuna girer." : "İkiniz de görürsünüz, bütün hikâyelerde kullanılır."} Yüz, saç ve beden kaydedilmez.</p><div class="opts wear" data-closet></div><div class="row keep"><input data-oname maxlength="40" aria-label="Kıyafetin adı" placeholder="Kıyafetin adı, örn. Taç giyme töreni"><button type="button" class="btn" data-osave>Üstündekini kaydet</button></div></fieldset>${outfitOrder().map((n) => `<fieldset><legend>${ART.NATIONS[n] ? `${badge(n, 18)} ${ART.NATIONS[n][0]}, ${ART.NATIONS[n][1].toLocaleLowerCase("tr")}` : ART.SETS[n] || n}</legend><div class="opts wear">${Object.keys(ART.OUTFITS[n]).map((c2) => `<button type="button" data-wear="${n}.${c2}"><img class="px" alt="">${ART.CLASSES[c2]}</button>`).join("")}</div></fieldset>`).join("")}</div>
-      ${Object.entries(ART.GROUPS).map(([t, ks]) => `<div data-pane="${t}">${t === "Giysi" ? dyes : ""}${ks.map((k) => (ART.SWATCHES[k] ? sw(k) : op(k))).join("")}</div>`).join("")}</div>
-      <fieldset><legend>Ülkesi</legend><div class="opts">${Object.entries(ART.NATIONS).map(([k, n]) => `<button type="button" data-nat="${k}" title="${n[1]}">${badge(k, 18)}${n[0]}</button>`).join("")}</div></fieldset>
+      <div data-pane="Hazır"><p class="hint" style="margin-bottom:10px">Birinden başla, sonra diğer sekmelerde her parçayı değiştir.</p>${["", ...eras].map((q) => `<fieldset data-era="${q}">${q ? `<legend>${ART.GENRES[q].name}</legend>` : ""}<div class="opts">${Object.entries(ART.PRESETS).filter(([, p]) => p.genre === q).map(([k, p]) => `<button type="button" data-preset="${k}">${p[0]}</button>`).join("")}</div></fieldset>`).join("")}</div>
+      <div data-pane="${OUT}"><p class="hint" style="margin-bottom:10px">Yüzü, saçı ve bedeni aynı kalır. Bütün takımı giydir ya da tek parça alıp karıştır.</p><fieldset><legend>Ne alınsın?</legend><div class="opts">${Object.entries(ART.PARTS).map(([k, p]) => `<button type="button" data-part="${k}">${p[0]}</button>`).join("")}</div></fieldset><fieldset><legend>Kesim</legend><div class="opts"><button type="button" data-cut="">Bedenine göre</button><button type="button" data-cut="kadin">Kadın kesimi</button><button type="button" data-cut="erkek">Erkek kesimi</button></div></fieldset><fieldset><legend>Renkler</legend><div class="opts"><button type="button" data-keep="">Kıyafetin renkleri</button><button type="button" data-keep="1">Kendi renklerimi koru</button></div></fieldset>${dyes}<fieldset><legend>${c ? "Gardırop ve ortak dolap" : "Ortak dolap"}</legend><p class="hint" style="margin-bottom:8px">${c ? "Kaydettiğin kıyafet bu karakterin gardırobuna girer." : "İkiniz de görürsünüz, bütün hikâyelerde kullanılır."} Yüz, saç ve beden kaydedilmez.</p><div class="opts wear" data-closet></div><div class="row keep"><input data-oname maxlength="40" aria-label="Kıyafetin adı" placeholder="Kıyafetin adı, örn. ${gk === "orta" ? "Taç giyme töreni" : "Akşam yemeği"}"><button type="button" class="btn" data-osave>Üstündekini kaydet</button></div></fieldset>${outfitOrder(true).map((n) => `<fieldset data-era="${Object.keys(ART.GENRES).find((q) => ART.GENRES[q].sets.includes(n)) || gk}"><legend>${ART.NATIONS[n] ? `${badge(n, 18)} ${ART.NATIONS[n][0]}, ${ART.NATIONS[n][1].toLocaleLowerCase("tr")}` : ART.SETS[n] || n}</legend><div class="opts wear">${Object.keys(ART.OUTFITS[n]).map((c2) => `<button type="button" data-wear="${n}.${c2}"><img class="px" alt="">${ART.CLASSES[c2]}</button>`).join("")}</div></fieldset>`).join("")}</div>
+      ${Object.entries(ART.GROUPS).map(([t, ks]) => `<div data-pane="${t}">${t === "Giysi" ? dyes : ""}${ks.map((k) => (ART.SWATCHES[k] ? sw(k) : op(k))).join("")}</div>`).join("")}<button type="button" class="more" data-eras>Başka dönemlerin parçalarını da göster</button></div>
+      <fieldset data-land><legend>Ülkesi</legend><div class="opts">${Object.entries(ART.NATIONS).map(([k, n]) => `<button type="button" data-nat="${k}" title="${n[1]}">${badge(k, 18)}${n[0]}</button>`).join("")}</div></fieldset>
       ${npc ? `<fieldset><legend>Ne zaman konuşsun?</legend><div class="opts"><button type="button" data-when="ad">Adı geçince</button><button type="button" data-when="kendi">Kendi karar versin</button><button type="button" data-when="cagir">Sadece ben çağırınca</button></div></fieldset>` : ""}<label class="field">Kimdir? <small>${npc ? "Kişiliği, konuşma tarzı, ne istediği, sakladığı sırlar. Ne kadar iyi anlatırsan o kadar iyi canlandırır. Partnerin de bunu görebilir." : "Kişiliği, geçmişi, amacı. Yapay zekâ kitabı yazarken bunu okur."}</small><textarea name="bio" maxlength="3000">${esc(c && c.bio)}</textarea></label></div></div>
       <div class="row end">${c ? `<button type="button" class="btn quiet danger push" data-del>Karakteri sil</button>` : ""}<button type="button" class="btn" data-close>Vazgeç</button><button class="btn main">${c ? "Kaydet" : npc ? "NPC'yi oluştur" : "Karakteri oluştur"}</button></div></form>`, "wide");
     setBg($(".pic", d), view.story.scene); animate($(".pic canvas", d), () => [{ ...look, nation }, mood, action, start]);
     const press = (sel, f) => $$(sel, d).forEach((b) => b.setAttribute("aria-pressed", f(b)));
     let closet = [], every = [];
     const drawCloset = () => { const el = $("[data-closet]", d); el.innerHTML = closet.length ? closet.map((o) => `<div class="kept"><button type="button" data-kept="${esc(o.id)}"><img class="px" alt="">${esc(o.name)}</button><button type="button" class="drop" data-odel="${esc(o.id)}" aria-label="${esc(o.name)} kıyafetini sil">×</button></div>`).join("") : `<p class="hint">Henüz kayıtlı kıyafet yok.</p>`; if (tab === OUT) wear(); };
-    const unCloset = store.watch(DOLAP, {}, (r) => { every = r; closet = r.filter((o) => o.wear && (!o.char || (c && o.char === c.id))); if (d.open) drawCloset(); }, (e) => toast(explain(e))); d.addEventListener("close", unCloset);
+    const unCloset = store.watch(DOLAP, {}, (r) => { every = r; closet = r.filter((o) => o.wear && (!o.char || (c && o.char === c.id)) && ours(o, allEras)); if (d.open) drawCloset(); }, (e) => toast(explain(e))); d.addEventListener("close", unCloset);
     $("[data-oname]", d).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("[data-osave]", d).click(); } };
-    $("[data-osave]", d).onclick = guard(async () => { const inp = $("[data-oname]", d), name = inp.value.trim(); if (!name) { inp.focus(); return toast("Önce kıyafete bir ad ver."); } await store.add(DOLAP, { name, wear: ART.strip(look), by: user.uid, ...(c ? { char: c.id } : {}) }); inp.value = ""; toast(`${name} ${c ? "gardıroba" : "ortak dolaba"} eklendi.`); });
+    $("[data-osave]", d).onclick = guard(async () => { const inp = $("[data-oname]", d), name = inp.value.trim(); if (!name) { inp.focus(); return toast("Önce kıyafete bir ad ver."); } await store.add(DOLAP, { name, wear: ART.strip(look), by: user.uid, genre: gid(view.story), ...(c ? { char: c.id } : {}) }); inp.value = ""; toast(`${name} ${c ? "gardıroba" : "ortak dolaba"} eklendi.`); });
     const wear = () => { $$("[data-kept]", d).forEach((b) => { const o = closet.find((x) => x.id === b.dataset.kept); if (o) b.firstChild.src = ART.character({ ...ART.wear(o.wear, "", look, part, !!keepC), nation }, "sakin"); }); $$("[data-wear]", d).forEach((b, i) => setTimeout(() => { if (d.open && tab === OUT) { const [n, c2] = b.dataset.wear.split("."); b.firstChild.src = ART.character({ ...ART.wear(n, c2, look, part, !!keepC, cut), nation: nation || (ART.NATIONS[n] ? n : "") }, "sakin"); } }, i * 12)); };
-    const paint = () => { look = ART.kidSafe(look); $$("[data-k]", d).forEach((b) => (b.hidden = !ART.allowed(look, b.dataset.k, b.dataset.val))); $$("[data-color=lipColor]", d).forEach((i) => (i.hidden = ART.isKid(look))); const babe = look.build === "bebek", keepTabs = ["Hazır", "Beden", "Yüz", "Saç", "Pelerin ve zırh"], keepF = ["build", "skin", "eyeColor", "hairColor", "cloakColor", "liningColor"];
+    const paint = () => { look = ART.kidSafe(look); $$("[data-k]", d).forEach((b) => (b.hidden = !ART.allowed(look, b.dataset.k, b.dataset.val) || (!allEras && !fits(gk, b.dataset.k, b.dataset.val) && !(b.dataset.k === "extras" ? look.extras.includes(b.dataset.val) : look[b.dataset.k] === b.dataset.val)))); $$("[data-era]", d).forEach((f) => (f.hidden = !allEras && !!f.dataset.era && f.dataset.era !== gk)); $("[data-eras]", d).hidden = allEras || ["Beden", "Yüz", "Saç"].includes(tab); $("[data-land]", d).hidden = !nation && !allEras && gk !== "orta"; $$("[data-color=lipColor]", d).forEach((i) => (i.hidden = ART.isKid(look))); const babe = look.build === "bebek", keepTabs = ["Hazır", "Beden", "Yüz", "Saç", "Pelerin ve zırh"], keepF = ["build", "skin", "eyeColor", "hairColor", "cloakColor", "liningColor"];
       $$("[data-act]", d).forEach((b) => (b.hidden = !canDo(look, b.dataset.act))); $$("[data-tabx]", d).forEach((b) => (b.hidden = babe && !keepTabs.includes(b.dataset.tabx))); $$("[data-f]", d).forEach((f) => (f.hidden = babe && !keepF.includes(f.dataset.f))); if (babe && !keepTabs.includes(tab)) tab = "Beden";
       $$('[data-wear="gunler.dugun"]', d).forEach((b) => (b.hidden = ART.isKid(look))); $(".pic .big", d).hidden = !image; if (image) $(".pic .big", d).src = image; $(".pic .mini", d).hidden = !!image; if (!image) $(".pic .mini", d).src = ART.bust({ ...look, nation }, mood); $(".pic canvas", d).hidden = !!image;
       press("[data-k]", (b) => (b.dataset.k === "extras" ? look.extras.includes(b.dataset.val) : look[b.dataset.k] === b.dataset.val)); press("[data-part]", (b) => b.dataset.part === part); press("[data-cut]", (b) => b.dataset.cut === cut); press("[data-keep]", (b) => b.dataset.keep === keepC); press("[data-dye]", (b) => b.dataset.dye === dyed); press("[data-mood]", (b) => b.dataset.mood === mood); press("[data-act]", (b) => b.dataset.act === action); press("[data-nat]", (b) => b.dataset.nat === nation); press("[data-when]", (b) => b.dataset.when === when);
@@ -826,19 +860,20 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
       if ($(`[data-pane="${tab}"] [data-pic]`, d)) pics(); $("[data-look]", d).hidden = $("[data-live]", d).hidden = $("[data-rand]", d).hidden = !!image; $("[data-noimg]", d).hidden = !image;
     };
     d.addEventListener("click", (e) => {
+      if (e.target.closest("[data-eras]")) { allEras = true; closet = every.filter((o) => o.wear && (!o.char || (c && o.char === c.id))); paint(); return drawCloset(); }
       const del = e.target.closest("[data-odel]"); if (del) { const o = closet.find((x) => x.id === del.dataset.odel); return guard(async () => { if (o && await ask("Kıyafet silinsin mi?", `${o.name} dolaptan kalkar. Onu giyen karakterler değişmez.`, "Kıyafeti sil")) await store.del(DOLAP, o.id); })(); }
       const kept = e.target.closest("[data-kept]"); if (kept) { const o = closet.find((x) => x.id === kept.dataset.kept); if (!o) return; if (!keepC) undye(); look = ART.wear(o.wear, "", look, part, !!keepC); paint(); return wear(); }
       const b = e.target.closest("[data-k],[data-mood],[data-act],[data-nat],[data-tabx],[data-preset],[data-when],[data-wear],[data-dye],[data-part],[data-keep],[data-cut]"); if (!b) return; const q = b.dataset;
       if ("dye" in q) return dyeAll(q.dye); if ("part" in q || "keep" in q || "cut" in q) { if ("part" in q) part = q.part; else if ("cut" in q) cut = q.cut; else keepC = q.keep; paint(); return wear(); } if (q.preset || (q.wear && !keepC) || /^(top|bottom|cloak|lining|boot)Color$/.test(q.k)) undye();
       if (q.when) when = q.when; else if (q.mood) mood = q.mood; else if (q.act) { action = action === q.act ? "" : q.act; start = Date.now(); } else if (q.nat) nation = nation === q.nat ? "" : q.nat; else if (q.tabx) { tab = q.tabx; if (tab === OUT) wear(); } else if (q.wear) { const [n, c2] = q.wear.split("."); look = ART.wear(n, c2, look, part, !!keepC, cut); if (!nation && part === "hepsi" && ART.NATIONS[n]) nation = n; if (part !== "hepsi") wear(); }
-      else if (q.preset) look = { ...ART.PRESETS[q.preset][1], g: 1, cut: "", extras: [...ART.PRESETS[q.preset][1].extras] };
+      else if (q.preset) { look = { ...ART.PRESETS[q.preset][1], g: 1, cut: "", extras: [...ART.PRESETS[q.preset][1].extras] }; if (!ART.PRESETS[q.preset].genre && gk !== "orta" && gen().sets) look = ART.wear(gen().sets[0], gk === "gelecek" ? "kaskli" : "gunluk", look, "hepsi", false, ""); if (/sablon/.test(q.preset)) look.extras = look.extras.filter((v) => v !== "kask"); }
       else if (q.k === "extras") look.extras = look.extras.includes(q.val) ? look.extras.filter((x) => x !== q.val) : [...look.extras, q.val];
       else { const sex = (b2) => (["ince", "kadin", "kiz"].includes(b2) ? "kadin" : "erkek"), was = sex(look.build); look[q.k] = q.val; if (q.k === "build" && sex(q.val) !== was && !look.cut) { undye(); look = ART.recut(look, was, sex(q.val)); } }
       paint();
     });
     $$("[data-color]", d).forEach((i) => (i.oninput = () => { undye(); look[i.dataset.color] = i.value; paint(); }));
     $$("[data-dyec]", d).forEach((i) => (i.oninput = () => dyeAll(i.value)));
-    $("[data-rand]", d).onclick = () => { undye(); look = { ...ART.DEFAULT_LOOK, ...randomLook(), g: 1, cut: "" }; paint(); };
+    $("[data-rand]", d).onclick = () => { undye(); look = { ...ART.DEFAULT_LOOK, ...randomLook(), g: 1, cut: "" }; if (gk !== "orta") { const n = outfitOrder(false).filter((x) => ART.OUTFITS[x]), st = n[Math.floor(Math.random() * n.length)], o = Object.keys(ART.OUTFITS[st]).filter((x) => x !== "dugun"); look = ART.wear(st, o[Math.floor(Math.random() * o.length)], look, "hepsi", false, ""); } paint(); };
     $("[data-img]", d).onclick = guard(async () => { const f = await pickFile(); if (f) { ({ image, cutout } = await characterImage(f)); paint(); } });
     $("[data-noimg]", d).onclick = () => { image = null; paint(); };
     paint();
@@ -885,6 +920,7 @@ Eylemlerin anlamı: ${Object.entries(ART.ACTIONS).filter(([k]) => k !== "konus")
     const opening = firstScene === g.take[0] ? "" : [...view.chapters].reverse().map((c) => c.endPlace).find(Boolean) || "";
     const lines = g.take.filter((m) => m.kind !== "ooc").map((m) => (m.kind === "scene" ? `[MEKÂN: ${m.text}]` : m.kind === "narr" ? `[ANLATICI] ${m.text}` : m.kind === "dice" ? `[ZAR] ${m.text}` : `${cn(m)}${[m.mood && m.mood !== "sakin" && ART.MOODS[m.mood] ? ART.MOODS[m.mood].toLocaleLowerCase("tr") : "", ART.ACTIONS[m.action] && !m.text.includes(ART.ACTIONS[m.action][1]) ? ART.ACTIONS[m.action][1] : ""].filter(Boolean).join("; ").replace(/^(.+)$/, " ($1)")}${m.think ? " [İÇ SES]" : ""}: ${m.text}`));
     return `Sen deneyimli bir romancısın. Aşağıda iki kişinin birlikte yazdığı bir rol yapma sohbeti var. Bunu akıcı bir romanın ${view.chapters.length + 1}. bölümüne dönüştür.
+${gen().era}
 
 Kurallar:
 - Türkçe yaz (sohbet başka bir dildeyse o dilde yaz). Geçmiş zaman ve üçüncü şahıs anlatım kullan.

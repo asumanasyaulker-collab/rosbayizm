@@ -49,7 +49,7 @@ label.field small, .hint { display: block; font: 400 17px/1.35 var(--read); colo
 .sig { display: inline-flex; vertical-align: -3px; flex: none; }
 
 /* Giriş ve hikâyeler */
-.lobby { position: relative; height: 100%; overflow: auto; background: center / cover fixed; image-rendering: pixelated; display: grid; justify-items: center; align-content: center; padding: 30px 16px; }
+.lobby { position: relative; height: 100%; overflow: auto; background: center / cover fixed; image-rendering: pixelated; display: grid; justify-items: center; align-content: safe center; padding: 30px 16px; }
 .lobby .actor { position: fixed; bottom: 0; height: 768px; width: 448px; pointer-events: none; }
 .lobby .actor.l { left: calc(50vw - 690px); } .lobby .actor.r { right: calc(50vw - 690px); transform: scaleX(-1); }
 .banners { position: fixed; inset: 0 0 auto; display: flex; justify-content: space-evenly; pointer-events: none; }
@@ -299,3 +299,15 @@ legend { padding: 0; margin-bottom: 6px; color: var(--gold); }
 @media (min-width: 761px) { .robe .pic { position: sticky; top: 0; height: 520px; } }
 @media (max-width: 760px) { .robe .pic { height: 176px; } .robe .pic canvas { width: 105px; height: 180px; } .stick .btn { padding-inline: 12px; } .robe .opts.wear { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .robe .opts.wear .kept > button:first-child { width: 100%; max-width: none; padding: 4px 4px 6px; font-size: 18px; line-height: 1.1; } .robe .opts.wear img { width: 84px; height: 130px; } .stick .btn { flex: 1 1 auto; } }
 .robe .opts button[aria-pressed=true] { background: var(--blood); color: #fff; box-shadow: 0 0 0 3px var(--gold); }
+
+/* Türler: renkler ve başlık yazısı */
+[data-tur="orta"] { --title: "Jacquard", "Alegreya", serif; --text: #e8e2ea; --dim: #a79fb8; --ground: #0d0a15; --panel: #1a1626; --raise: #272138; --line: #473d62; --lift: #6b5d8f; --blood: #92262f; --blood-2: #b23540; --gold: #d8ad5c; --bone: #ddd3c2; }
+dialog[data-tur] { color: var(--text); }
+[data-tur="gunumuz"] { --title: "Jersey", "Trebuchet MS", sans-serif; --text: #ebe7e0; --dim: #a5adb4; --ground: #0e1318; --panel: #19212a; --raise: #25303c; --line: #42515f; --lift: #6d8293; --blood: #8d3f2a; --blood-2: #ad5236; --gold: #f0b95e; --bone: #eae3d6; }
+[data-tur="gelecek"] { --title: "Jersey", "Trebuchet MS", sans-serif; --text: #e6e9f6; --dim: #9ea3c8; --ground: #07070f; --panel: #121226; --raise: #1e1c3c; --line: #3d3a78; --lift: #6c68c0; --blood: #a01a5a; --blood-2: #c92875; --gold: #58dfe0; --bone: #e4f2fa; }
+[data-tur="serbest"] { --title: "Jersey", "Trebuchet MS", sans-serif; --text: #eae8e4; --dim: #a6aca6; --ground: #0c110f; --panel: #18201d; --raise: #24302b; --line: #41544c; --lift: #6b877b; --blood: #7c4226; --blood-2: #9a5632; --gold: #d9c46a; --bone: #e8e4d6; }
+.shelf h2 { font-size: 26px; color: var(--gold); margin: 0 0 8px; }
+.genres .places { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 6px 0 8px; } .genres .places button { aspect-ratio: 4 / 3; } .genres .places button span { padding: 30px 10px 8px; line-height: 1.15; } .genres .places b { display: block; font: 400 27px/1 "Jersey", sans-serif; color: #fff; margin-bottom: 3px; }
+.genres [aria-pressed="true"] { border-color: var(--gold); box-shadow: inset 0 0 0 3px var(--gold); }
+.more { border: 3px dashed var(--line); background: none; color: var(--text); padding: 9px 14px; margin: 10px 0; } .more:hover { border-color: var(--lift); } .opts.wear .more { grid-column: 1 / -1; }
+@media (max-width: 700px) { .genres .places { grid-template-columns: repeat(2, minmax(0, 1fr)); } .genres .places button { height: 124px; aspect-ratio: auto; } .genres .places button span { padding: 26px 8px 6px; font-size: 17px; } }
